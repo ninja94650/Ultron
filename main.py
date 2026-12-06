@@ -22,6 +22,7 @@ from core.chat_llm import ChatLLM
 from core.model_router import ModelRouter
 from core.orchestrator import build_ultron_graph
 from core.logging_setup import setup_logging
+from core.live_session import LiveVoiceSession
 from core.persona import honorific, startup_greeting
 from core.scheduler import Reminder, ReminderScheduler
 from core.sentinel import Alert, Sentinel
@@ -166,6 +167,17 @@ def main(argv: list[str] | None = None) -> None:
     skills_manager = SkillsManager("skills")
     memory_store = UltronMemoryStore()
     voice_engine = UltronVoiceEngine(on_speaking_changed=on_speaking_changed)
+
+    def on_live_status(text: str) -> None:
+        if text == "Gemini Live is off." and app.listener is not None:
+            app.listener.set_live_mode(False)
+        if app.ui is not None:
+            app.ui.hud_message("system", text)
+
+    live_session = LiveVoiceSession(
+        on_text=lambda speaker, text: app.ui.hud_message(speaker, text) if app.ui is not None else None,
+        on_status=on_live_status,
+    )
 
     skills_status = skills_manager.sync_skills()
     log.info("Skills ready: %s", skills_status)
@@ -386,6 +398,27 @@ def main(argv: list[str] | None = None) -> None:
         if app.listener is not None:
             app.listener.set_paused(muted)
 
+    def stop_live_voice() -> None:
+        if app.listener is not None:
+            app.listener.set_live_mode(False)
+        live_session.stop()
+        voice_engine.interrupt()
+
+    def on_toggle_live_voice() -> None:
+        if live_session.is_running:
+            stop_live_voice()
+            return
+        if not live_session.api_key:
+            app.ui.hud_message("system", "Set GEMINI_API_KEY in your local .env to use Gemini Live.")
+            return
+        if app.listener is None or not app.listener.set_live_mode(True):
+            app.ui.hud_message("system", "Live voice is unavailable while the microphone is busy or muted.")
+            return
+        voice_engine.interrupt()
+        if not live_session.start():
+            app.listener.set_live_mode(False)
+            app.ui.hud_message("system", "Could not start Gemini Live.")
+
     def get_live_telemetry() -> dict:
         snap = sentinel.snapshot()
         res_snap = getattr(getattr(router, "resources", None), "snapshot", lambda: None)()
@@ -409,14 +442,16 @@ def main(argv: list[str] | None = None) -> None:
         on_export_memories=export_memories_by_filter,
         on_import_memories=import_memories_from_json,
         on_inspect_screen=inspect_screen_now,
-        on_silence_voice=voice_engine.interrupt,
+        on_silence_voice=stop_live_voice,
         on_hud_message=on_hud_text,
         on_listen_now=on_listen_now,
         on_briefing=on_briefing,
         on_toggle_sentinel=on_toggle_sentinel,
         on_toggle_mute_mic=on_toggle_mute_mic,
+        on_toggle_live_voice=on_toggle_live_voice,
+        is_live_voice_active=lambda: live_session.is_running,
         get_telemetry=get_live_telemetry,
-        on_emergency_stop=voice_engine.interrupt,
+        on_emergency_stop=stop_live_voice,
     )
     app.ui = ui
 
@@ -426,10 +461,12 @@ def main(argv: list[str] | None = None) -> None:
         on_status=ui.set_status,
         is_speaking=lambda: voice_engine.is_speaking,
         on_listening_changed=on_listening_changed,
+        on_live_audio=live_session.push_audio,
     )
     app.listener = clap_listener
 
     def shutdown() -> None:
+        stop_live_voice()
         clap_listener.stop()
         scheduler.stop()
         sentinel.stop()
@@ -459,3 +496,4 @@ def main(argv: list[str] | None = None) -> None:
 
 if __name__ == "__main__":
     main()
+
