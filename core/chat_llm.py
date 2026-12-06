@@ -36,6 +36,9 @@ class ChatLLM:
         self.groq_key = os.getenv("GROQ_API_KEY", "").strip()
         self.groq_url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").strip()
         self.groq_model = os.getenv("GROQ_CHAT_MODEL", "openai/gpt-oss-20b").strip()
+        self.allow_provider_failover = os.getenv("ULTRON_ALLOW_PROVIDER_FAILOVER", "false").strip().lower() in (
+            "1", "true", "yes", "on"
+        )
         self.timeout = float(os.getenv("ASSISTANT_TIMEOUT_SEC", "60"))
         self._down_until: dict[str, float] = {}
 
@@ -46,7 +49,12 @@ class ChatLLM:
             order.append("ollama")
         if self.provider in ("auto", "cloud") and OpenAI is not None and self.cloud_key:
             order.append("cloud")
-        if self.provider in ("auto", "cloud") and OpenAI is not None and self.groq_key:
+        if (
+            self.provider in ("auto", "cloud")
+            and OpenAI is not None
+            and self.groq_key
+            and (not self.cloud_key or self.allow_provider_failover)
+        ):
             order.append("groq")
         return order
 
@@ -104,3 +112,4 @@ class ChatLLM:
             kwargs["response_format"] = {"type": "json_object"}
         resp = client.chat.completions.create(model=model, messages=messages, **kwargs)
         return (resp.choices[0].message.content or "").strip()
+
