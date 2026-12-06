@@ -1,1 +1,125 @@
-# Ultron
+# ULTRON
+
+A local, voice-first engineering and security assistant in the spirit of J.A.R.V.I.S. It hears
+a double clap or a wake word, takes spoken or typed requests, runs a multi-agent build and
+security-audit pipeline (LangGraph), inspects your screen, keeps reminders and memories, and
+watches the workstation in the background.
+
+## Features
+
+- **Triggers:** double clap, optional "Ultron, …" wake word, push-to-talk, and conversation mode (no clap needed for follow-ups).
+- **Speech:** Whisper transcription; text-to-speech via cloud or local voice, with barge-in.
+- **Assistant brain:** offline intent router for instant commands, plus a tool-using LLM (Ollama first, cloud fallback).
+- **Missions:** multi-agent pipeline (Scout, Architect, Full-Stack Developer, Security Engineer, Test Runner, Client Delivery) with security remediation loops.
+- **Screen vision:** capture and analyse the screen in debug, UI, security or read modes.
+- **Memory:** SQLite with embeddings (Ollama `nomic-embed-text`), lexical fallback, de-duplication, JSON backup and restore.
+- **Reminders and timers:** persistent across restarts; missed reminders are announced at startup.
+- **Sentinel:** warns about sustained CPU, memory, disk and battery problems, and about new listening ports.
+- **Desktop:** system tray, Mission Control window, and a HUD with a status orb and chat log.
+
+## Requirements
+
+- Python 3.10 or newer
+- [Ollama](https://ollama.com) for local models (recommended)
+- Linux: `libportaudio2` for audio. macOS and Windows need no extra system packages for the core install.
+- Optional: a cloud API key (OpenAI-compatible) for chat, vision or speech
+
+## Quick start
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+pip install -r requirements-voice.txt   # optional: microphone and Whisper
+cp .env.example .env                    # then edit it
+ollama pull nomic-embed-text          # optional: semantic memory search
+ollama pull qwen2.5vl:7b                # optional: screen vision
+python main.py --diagnostics            # systems check
+python main.py
+```
+
+On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`. If script
+execution is restricted, run `.venv\Scripts\python.exe main.py` directly.
+
+### Free Gemini chat model
+
+The default `.env.example` uses Google's `gemini-3.1-flash-lite` as the primary chat model and
+Groq's `openai/gpt-oss-20b` as an optional fallback. Both use the existing OpenAI-compatible client.
+Create separate keys in [Google AI Studio](https://aistudio.google.com/apikey) and
+[Groq Console](https://console.groq.com/keys), then put them in `CLOUD_API_KEY` and `GROQ_API_KEY`
+in `.env`. ULTRON will use Gemini first and try Groq if Gemini is unavailable or rate-limited. It
+will not fall back to Ollama when `ASSISTANT_PROVIDER=cloud`.
+
+For strictly free use, keep the Google project on its Free tier with billing disabled and keep Groq
+on its Free plan; do not enable billing or upgrade. Free quotas vary and requests stop when a
+provider's limits are reached. Gemini's free tier may use submitted content to improve Google's
+products. Chat messages and saved context go to whichever online provider handles the request.
+Screen vision remains set to local Ollama.
+
+Or install as a command: `pip install -e ".[voice]"` then run `ultron`.
+
+### Options
+
+| Flag | Effect |
+|---|---|
+| `--diagnostics` | Check dependencies, microphone, Ollama models and configuration, then exit |
+| `--no-voice` | Disable microphone and speech |
+| `--no-sentinel` | Disable background monitoring |
+| `--no-greeting` | Skip the startup greeting |
+
+## Configuration
+
+All settings are environment variables, documented in `.env.example`. Real environment variables
+override `.env`. Key settings:
+
+- `ULTRON_HONORIFIC`, `ULTRON_USER_NAME`: how ULTRON addresses you
+- `ASSISTANT_PROVIDER`, `OLLAMA_CHAT_MODEL`, `CLOUD_API_KEY`: model selection
+- `VISION_PROVIDER=ollama`: keep screenshots on this machine
+- `CLAP_THRESHOLD`: tune with `python -m triggers.clap_listener --calibrate`
+- `ULTRON_DATA_DIR`: where databases are stored (default `./data`)
+- `ULTRON_LOG_LEVEL`: `DEBUG`, `INFO`, `WARNING`
+
+**Upgrading from v1:** the default database locations moved from `memory/` to `data/`. To keep
+using your existing files, set `ULTRON_MEMORY_DB=memory/ultron_memory.sqlite3`.
+
+## Development
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+ruff check .
+python -m unittest discover -s tests -t . -v
+```
+
+CI runs both on Python 3.10 and 3.12 (`.github/workflows/ci.yml`). The tests need no microphone,
+display, Ollama or network.
+
+## Layout
+
+```
+main.py               entry point, wiring, CLI
+core/                 assistant brain, intent router, LLM client, scheduler, sentinel, persona, config, logging
+tools/                tool registry, screen vision, mission-facing helpers
+voice/                text-to-speech engine
+triggers/             clap/voice listener, Tk UI (tray_ui.py), HUD
+memory/               SQLite memory store with embeddings
+tests/                unit and wiring tests
+docs/                 upgrade notes and history
+```
+
+## Troubleshooting
+
+- **Clap never triggers:** run `--calibrate`, then lower `CLAP_THRESHOLD` or `CLAP_MIN_CREST`.
+- **Cuts you off mid-sentence:** raise `VOICE_SILENCE_SEC`.
+- **"Microphone unavailable":** install `libportaudio2` (Linux) and check `--diagnostics`.
+- **Assistant answers only built-in commands:** Ollama is not reachable or the chat model is not pulled.
+- **Memory search is keyword-only:** `nomic-embed-text` is not pulled.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for the threat model and how to report issues.
+
+## Status
+
+Production candidate. Covered by automated tests (non-hardware logic). Not yet verified on real
+microphones, speakers, displays or live model servers. Run the diagnostics and a short manual
+session before relying on it.
