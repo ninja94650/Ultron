@@ -75,6 +75,9 @@ class ModelRouter:
         self.cloud_url = os.getenv("CLOUD_BASE_URL", "https://api.openai.com/v1").strip()
         self.groq_key = os.getenv("GROQ_API_KEY", "").strip()
         self.groq_url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").strip()
+        self.allow_provider_failover = os.getenv("ULTRON_ALLOW_PROVIDER_FAILOVER", "false").strip().lower() in (
+            "1", "true", "yes", "on"
+        )
         self.timeout = float(os.getenv("ULTRON_MODEL_TIMEOUT_SEC", "60"))
 
         self.models = {
@@ -119,7 +122,12 @@ class ModelRouter:
         if self.provider_pref in ("auto", "cloud") and OpenAI is not None and self.cloud_key:
             if self._down_until.get("cloud", 0.0) <= now:
                 providers.append("cloud")
-        if self.provider_pref in ("auto", "cloud") and OpenAI is not None and self.groq_key:
+        if (
+            self.provider_pref in ("auto", "cloud")
+            and OpenAI is not None
+            and self.groq_key
+            and (not self.cloud_key or self.allow_provider_failover)
+        ):
             if self._down_until.get("groq", 0.0) <= now:
                 providers.append("groq")
         return providers
@@ -292,3 +300,4 @@ class ModelRouter:
                 self._down_until[provider] = time.monotonic() + 30.0
 
         raise RuntimeError("; ".join(errors) or "No LLM provider succeeded")
+
