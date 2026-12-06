@@ -82,6 +82,7 @@ class AssistantHUD:
         on_briefing: Callable[[], None] | None = None,
         on_toggle_sentinel: Callable[[bool], None] | None = None,
         on_toggle_mute_mic: Callable[[bool], None] | None = None,
+        on_toggle_live_voice: Callable[[], None] | None = None,
         on_emergency_stop: Callable[[], None] | None = None,
         get_telemetry: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
@@ -92,6 +93,7 @@ class AssistantHUD:
         self._on_briefing = on_briefing
         self._on_toggle_sentinel = on_toggle_sentinel
         self._on_toggle_mute_mic = on_toggle_mute_mic
+        self._on_toggle_live_voice = on_toggle_live_voice
         self._on_emergency_stop = on_emergency_stop
         self._get_telemetry = get_telemetry
 
@@ -186,6 +188,10 @@ class AssistantHUD:
             self._btn(row, "Silence", on_silence).pack(side="left", padx=(6, 0))
         if on_briefing is not None:
             self._btn(row, "Briefing", on_briefing).pack(side="left", padx=(6, 0))
+        if on_toggle_live_voice is not None:
+            self._btn(row, "Gemini Live (mic → Google)", on_toggle_live_voice, bg="#123047", fg=CYAN).pack(
+                side="left", padx=(6, 0)
+            )
 
         self._sentinel_var = tk.BooleanVar(win, value=True)
         if on_toggle_sentinel is not None:
@@ -416,3 +422,4 @@ class AssistantHUD:
         r2 = r * 0.48
         c.create_oval(cx - r2, cy - r2, cx + r2, cy + r2, fill=_blend(color, "#ffffff", 0.35), outline="")
         c.create_text(cx, 182, text="U L T R O N // H O L O - C O R E", fill=ICE, font=("Consolas", 8))
+
