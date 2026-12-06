@@ -47,7 +47,9 @@ The default `.env.example` uses Google's `gemini-3.1-flash-lite` as the primary 
 Groq's `openai/gpt-oss-20b` as an optional fallback. Both use the existing OpenAI-compatible client.
 Create separate keys in [Google AI Studio](https://aistudio.google.com/apikey) and
 [Groq Console](https://console.groq.com/keys), then put them in `CLOUD_API_KEY` and `GROQ_API_KEY`
-in `.env`. ULTRON will use Gemini first and try Groq if Gemini is unavailable or rate-limited. It
+in `.env`. ULTRON uses one configured provider per chat by default. If only a Groq key is configured,
+Groq is used. To send a request to Groq after Gemini fails, set
+`ULTRON_ALLOW_PROVIDER_FAILOVER=true`; that sends the same chat context to a second company. ULTRON
 will not fall back to Ollama when `ASSISTANT_PROVIDER=cloud`.
 
 For strictly free use, keep the Google project on its Free tier with billing disabled and keep Groq
@@ -55,6 +57,11 @@ on its Free plan; do not enable billing or upgrade. Free quotas vary and request
 provider's limits are reached. Gemini's free tier may use submitted content to improve Google's
 products. Chat messages and saved context go to whichever online provider handles the request.
 Screen vision remains set to local Ollama.
+
+[freeLLM.net](https://freellm.net/) is a changing directory of separate providers and models, not a
+single API endpoint. ULTRON does not broadcast one prompt to all listed providers. To try another
+OpenAI-compatible provider, configure its own key, base URL, and model in the `CLOUD_*` settings;
+use one provider at a time and review its free quota and data policy first.
 
 Or install as a command: `pip install -e ".[voice]"` then run `ultron`.
 
@@ -123,3 +130,4 @@ See [SECURITY.md](SECURITY.md) for the threat model and how to report issues.
 Production candidate. Covered by automated tests (non-hardware logic). Not yet verified on real
 microphones, speakers, displays or live model servers. Run the diagnostics and a short manual
 session before relying on it.
+
