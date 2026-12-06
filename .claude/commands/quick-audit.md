@@ -1,0 +1,1 @@
+Review this repository efficiently before making changes. Inspect git status and applicable instructions, map only the relevant subsystem, identify concrete risks and missing tests, and report findings with exact paths. Do not modify files. Keep the report to at most 15 bullets and do not dump repository contents.

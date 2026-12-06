@@ -1,0 +1,9 @@
+numpy>=1.26
+Pillow>=10.0
+mss>=9.0
+ollama>=0.3
+openai>=1.40
+pystray>=0.19
+psutil>=5.9
+langgraph>=0.2
+pyttsx3>=2.90

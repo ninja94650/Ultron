@@ -1,0 +1,4 @@
+# Microphone + Whisper. openai-whisper pulls in PyTorch (large download).
+# Linux needs PortAudio: sudo apt-get install libportaudio2
+sounddevice>=0.4.6
+openai-whisper>=20240930
