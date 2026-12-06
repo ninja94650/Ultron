@@ -61,6 +61,8 @@ class UltronDesktopUI:
         on_briefing: Callable[[], None] | None = None,
         on_toggle_sentinel: Callable[[bool], None] | None = None,
         on_toggle_mute_mic: Callable[[bool], None] | None = None,
+        on_toggle_live_voice: Callable[[], None] | None = None,
+        is_live_voice_active: Callable[[], bool] | None = None,
         get_telemetry: Callable[[], dict[str, Any]] | None = None,
         on_emergency_stop: Callable[[], None] | None = None,
     ) -> None:
@@ -80,6 +82,8 @@ class UltronDesktopUI:
         self.on_briefing = on_briefing
         self.on_toggle_sentinel = on_toggle_sentinel
         self.on_toggle_mute_mic = on_toggle_mute_mic
+        self.on_toggle_live_voice = on_toggle_live_voice
+        self.is_live_voice_active = is_live_voice_active or (lambda: False)
         self.get_telemetry = get_telemetry
         self.on_emergency_stop = on_emergency_stop
 
@@ -136,6 +140,22 @@ class UltronDesktopUI:
 
     def set_status(self, status: str) -> None:
         self._ui_queue.put(("STATUS", status))
+
+    def _toggle_live_voice(self) -> None:
+        if self.on_toggle_live_voice is None:
+            return
+        if self.is_live_voice_active():
+            self.on_toggle_live_voice()
+            return
+        approved = messagebox.askyesno(
+            "Start Gemini Live?",
+            "While Live mode is on, ULTRON streams microphone audio to Google Gemini for real-time conversation. "
+            "Google says data sent on the Gemini API free tier may be used to improve its products. "
+            "ULTRON will not send saved memories or screen captures in this mode. Start Live voice?",
+            parent=self._hud._win if self._hud is not None else self._root,
+        )
+        if approved:
+            self.on_toggle_live_voice()
 
     def notify(self, title: str, message: str) -> None:
         if self._tray is not None:
@@ -1020,6 +1040,7 @@ class UltronDesktopUI:
             on_briefing=self.on_briefing,
             on_toggle_sentinel=self.on_toggle_sentinel,
             on_toggle_mute_mic=self.on_toggle_mute_mic,
+            on_toggle_live_voice=self._toggle_live_voice if self.on_toggle_live_voice is not None else None,
             on_emergency_stop=self.on_emergency_stop,
             get_telemetry=self.get_telemetry,
         )
@@ -1231,3 +1252,4 @@ class UltronDesktopUI:
         )
         self._tray = pystray.Icon("Ultron", _create_ultron_icon(), "Ultron AI", menu)
         self._tray.run()
+
