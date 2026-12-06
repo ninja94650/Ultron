@@ -31,6 +31,7 @@ python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 pip install -r requirements-voice.txt   # optional: microphone and Whisper
+pip install -e ".[live]"                 # optional: low-latency Gemini Live voice
 cp .env.example .env                    # then edit it
 ollama pull nomic-embed-text          # optional: semantic memory search
 ollama pull qwen2.5vl:7b                # optional: screen vision
@@ -57,6 +58,17 @@ on its Free plan; do not enable billing or upgrade. Free quotas vary and request
 provider's limits are reached. Gemini's free tier may use submitted content to improve Google's
 products. Chat messages and saved context go to whichever online provider handles the request.
 Screen vision remains set to local Ollama.
+
+### Gemini Live voice
+
+Install the optional `live` extra, add a fresh Google AI Studio key to `GEMINI_API_KEY` in `.env`,
+then start ULTRON and press **Gemini Live (mic → Google)** in the HUD. ULTRON asks before each
+session. While Live is active, microphone audio is streamed to Google and Gemini speaks back in
+real time; talking over Gemini interrupts the current response. Press the same button again to
+stop. Keep the project on the Free tier with billing disabled; the model's free quota can change
+or run out. Google's free-tier terms say submitted content may be used to improve its products.
+This mode does not send saved memories or screenshots, and it does not invoke ULTRON's desktop
+tools. Use the normal Listen button for local Whisper transcription and the regular assistant.
 
 [freeLLM.net](https://freellm.net/) is a changing directory of separate providers and models, not a
 single API endpoint. ULTRON does not broadcast one prompt to all listed providers. To try another
