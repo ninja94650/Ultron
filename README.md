@@ -175,7 +175,7 @@ session before relying on it.
 
 ## Unified hybrid model gateway (free-tier first)
 
-ULTRON routes assistant chat, mission-agent completions and screen vision through `core/llm_gateway.py`. Configure provider credentials once in your local `.env`; provider adapters share one completion interface.
+ULTRON routes assistant chat, mission-agent completions and screen vision through `core/llm_gateway.py`. Screenshot analysis defaults to Ollama; cloud vision requires an explicit `VISION_PROVIDER=auto` or `cloud` choice. Configure provider credentials once in your local `.env`; provider adapters share one completion interface.
 
 ### Provider setup
 
