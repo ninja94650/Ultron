@@ -21,17 +21,8 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import Any
 
-from core.resource_manager import ResourceManager\nfrom core.llm_gateway import LLMGateway, GatewayError
-
-try:
-    from ollama import Client as OllamaClient
-except ImportError:  # pragma: no cover
-    OllamaClient = None  # type: ignore[assignment]
-
-try:
-    from openai import OpenAI
-except ImportError:  # pragma: no cover
-    OpenAI = None  # type: ignore[assignment]
+from core.resource_manager import ResourceManager
+from core.llm_gateway import LLMGateway, GatewayError
 
 log = logging.getLogger(__name__)
 
@@ -78,7 +69,8 @@ class ModelRouter:
         self.allow_provider_failover = os.getenv("ULTRON_ALLOW_PROVIDER_FAILOVER", "false").strip().lower() in (
             "1", "true", "yes", "on"
         )
-        self.timeout = float(os.getenv("ULTRON_MODEL_TIMEOUT_SEC", "60"))\n        self.gateway = LLMGateway(timeout=self.timeout)
+        self.timeout = float(os.getenv("ULTRON_MODEL_TIMEOUT_SEC", "60"))
+        self.gateway = LLMGateway(timeout=self.timeout)
 
         self.models = {
             IntelligenceLevel.LIGHTWEIGHT: os.getenv("OLLAMA_FAST_MODEL", os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:7b-instruct")).strip(),
@@ -112,25 +104,6 @@ class ModelRouter:
         if any(k in lower for k in ("code", "implement", "ocr", "screenshot", "vision", "audit")):
             return IntelligenceLevel.SPECIALIST
         return IntelligenceLevel.LIGHTWEIGHT
-
-    def _available_providers(self) -> list[str]:
-        now = time.monotonic()
-        providers: list[str] = []
-        if self.provider_pref in ("auto", "ollama") and OllamaClient is not None:
-            if self._down_until.get("ollama", 0.0) <= now:
-                providers.append("ollama")
-        if self.provider_pref in ("auto", "cloud") and OpenAI is not None and self.cloud_key:
-            if self._down_until.get("cloud", 0.0) <= now:
-                providers.append("cloud")
-        if (
-            self.provider_pref in ("auto", "cloud")
-            and OpenAI is not None
-            and self.groq_key
-            and (not self.cloud_key or self.allow_provider_failover)
-        ):
-            if self._down_until.get("groq", 0.0) <= now:
-                providers.append("groq")
-        return providers
 
     def detect_capabilities(self, provider: str, model: str, level: IntelligenceLevel, *, vision: bool = False) -> ModelCapabilities:
         ctx = int(os.getenv("ULTRON_CONTEXT_WINDOW", "8192"))
@@ -215,23 +188,6 @@ class ModelRouter:
             kept.append(msg)
             used += cost
         return system + list(reversed(kept))
-
-    def _get_session(self, provider: str) -> Any:
-        key = f"client:{provider}"
-        cached = self.resources.get_model_session(key)
-        if cached is not None:
-            return cached
-        t0 = time.perf_counter()
-        if provider == "ollama" and OllamaClient is not None:
-            client = OllamaClient(host=self.ollama_host, timeout=self.timeout)
-        elif provider == "cloud" and OpenAI is not None and self.cloud_key:
-            client = OpenAI(api_key=self.cloud_key, base_url=self.cloud_url, timeout=self.timeout)
-        elif provider == "groq" and OpenAI is not None and self.groq_key:
-            client = OpenAI(api_key=self.groq_key, base_url=self.groq_url, timeout=self.timeout)
-        else:
-            return None
-        load_ms = (time.perf_counter() - t0) * 1000
-        return self.resources.register_model_session(key, provider, session=client, load_time_ms=load_ms)
 
     def complete(
         self,
