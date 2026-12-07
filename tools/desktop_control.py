@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
 import secrets
 import threading
 import time
@@ -26,10 +27,10 @@ _ALLOWED_HOTKEYS = {
     "ctrl+l", "ctrl+f", "ctrl+c", "ctrl+a", "ctrl+z", "ctrl+y",
     "ctrl+s", "alt+tab", "shift+tab", "tab", "esc", "backspace",
 }
-_SENSITIVE_FOCUS = __import__("re").compile(
-    r"\\b(password|passcode|one.time.code|otp|security.code|cvv|cvc|card.number|"
-    r"credit.card|debit.card|bank.account)\\b",
-    __import__("re").IGNORECASE,
+_SENSITIVE_FOCUS = re.compile(
+    r"\b(password|passcode|one.time.code|otp|security.code|cvv|cvc|card.number|"
+    r"credit.card|debit.card|bank.account)\b",
+    re.IGNORECASE,
 )
 
 
