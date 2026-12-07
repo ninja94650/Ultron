@@ -1,7 +1,7 @@
-"""Unified cloud/local model gateway with a hard free-only routing policy.
+"""Unified cloud-only model gateway with a hard free-only routing policy.
 
-All model-backed features should use this module instead of creating provider
-clients directly. Cloud routes are eligible only when their model is explicitly
+All model-backed features use this module instead of creating provider clients
+directly. Cloud routes are eligible only when their model is explicitly
 free (OpenRouter's free-only router or a ':free' model) or is present in the
 user-maintained ULTRON_FREE_MODEL_ALLOWLIST.
 """
@@ -195,27 +195,6 @@ class LLMGateway:
             if value:
                 return value
         return os.getenv(f"{prefix}_MODEL", "").strip()
-
-    def _local_routes(self, task: str = "", needs_vision: bool = False) -> list[ProviderRoute]:
-        if OllamaClient is None:
-            return []
-        if self.provider_pref not in ("auto", "ollama", "cloud", ""):
-            return []
-        lower = task.lower()
-        if needs_vision or any(word in lower for word in ("vision", "image", "screenshot")):
-            model = self._first_env("OLLAMA_VISION_MODEL")
-        elif any(word in lower for word in ("code", "coding", "program", "implement", "debug", "refactor")):
-            model = self._first_env("OLLAMA_CODE_MODEL")
-        elif any(word in lower for word in ("reason", "architect", "plan", "brainstorm", "research")):
-            model = self._first_env("OLLAMA_REASONING_MODEL")
-        else:
-            model = self._first_env("OLLAMA_FAST_MODEL")
-        model = model or self._first_env("OLLAMA_CHAT_MODEL") or "qwen2.5:7b-instruct"
-        return [ProviderRoute(
-            provider="ollama", model=model,
-            base_url=os.getenv("OLLAMA_HOST", "http://localhost:11434").strip(),
-            local=True, free=True,
-        )]
 
     def _not_cooled(self, routes: list[ProviderRoute]) -> list[ProviderRoute]:
         now = time.monotonic()
