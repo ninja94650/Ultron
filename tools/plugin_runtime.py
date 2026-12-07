@@ -53,6 +53,16 @@ class PluginRuntime:
     def allowed_permissions() -> set[str]:
         return set(_ALLOWED_PERMISSIONS)
 
+    def _plugin_folder(self, plugin_id: str) -> Path:
+        if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
+            raise ValueError("Invalid plugin identifier.")
+        if self.plugin_dir.is_symlink() or not self.plugin_dir.is_dir():
+            raise ValueError("Plugin root is missing or is a symlink.")
+        folder = self.plugin_dir / plugin_id
+        if folder.is_symlink() or not folder.is_dir():
+            raise ValueError("Plugin folder is missing or is a symlink.")
+        return folder
+
     @staticmethod
     def _worker_available() -> bool:
         try:
@@ -211,15 +221,8 @@ class PluginRuntime:
 
     def grant(self, plugin_id: str, permissions: list[str]) -> dict[str, Any]:
         """Persist an explicit permission grant bound to the exact manifest and module digest."""
-        if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
-            raise ValueError("Invalid plugin identifier.")
-        manifest = next(
-            (self._manifest(folder) for folder in self.plugin_dir.iterdir()
-             if folder.name == plugin_id and folder.is_dir()),
-            None,
-        )
-        if manifest is None:
-            raise ValueError("No valid plugin manifest found for that identifier.")
+        folder = self._plugin_folder(plugin_id)
+        manifest = self._manifest(folder)
         requested = set(manifest["requested_permissions"])
         if not isinstance(permissions, list) or any(not isinstance(item, str) for item in permissions):
             raise ValueError("Permissions must be a list of strings.")
@@ -273,7 +276,7 @@ class PluginRuntime:
             raise ValueError("Plugin input must contain JSON-compatible values.") from exc
         if len(request) > _MAX_INPUT_BYTES:
             raise ValueError("Plugin input exceeds the 16 KB limit.")
-        folder = self.plugin_dir / plugin_id
+        folder = self._plugin_folder(plugin_id)
         manifest = self._manifest(folder)
         record = self._public_record(manifest, self._load_grants())
         if record["execution"] != "ready":
@@ -286,6 +289,15 @@ class PluginRuntime:
             temp = Path(temp_name)
             input_path, output_path, error_path = temp / "input.json", temp / "output.json", temp / "stderr.txt"
             input_path.write_bytes(request)
+            module_bytes = module_path.read_bytes()
+            if hashlib.sha256(module_bytes).hexdigest() != manifest["module_sha256"]:
+                raise RuntimeError("WASM module changed after validation; refusing to execute.")
+            isolated_module = temp / "plugin.wasm"
+            isolated_module.write_bytes(module_bytes)
+            try:
+                isolated_module.chmod(0o400)
+            except OSError:
+                pass
             env = {
                 "PATH": os.environ.get("PATH", ""),
                 "PYTHONNOUSERSITE": "1",
@@ -295,7 +307,7 @@ class PluginRuntime:
                 if os.environ.get(key):
                     env[key] = os.environ[key]
             command = [
-                sys.executable, "-I", str(worker), str(module_path),
+                sys.executable, "-I", str(worker), str(isolated_module),
                 str(input_path), str(output_path), str(error_path), str(_FUEL_LIMIT),
             ]
             try:
