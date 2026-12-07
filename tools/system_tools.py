@@ -34,6 +34,7 @@ from tools.file_manager import find_files, open_local_file, organize_folder, ren
 from tools.web_learning import learn_from_url, plan_media_ingest
 from tools.youtube_learning import learn_youtube_video
 from tools.browser_agent import BrowserController
+from tools.plugin_runtime import PluginRuntime
 
 
 import logging
@@ -210,6 +211,7 @@ def build_tools(
     reg = ToolRegistry()
     apps = _load_apps()
     browser = BrowserController()
+    plugin_runtime = PluginRuntime()
     reg.add_cleanup(browser.close_all)
     h = honorific()
 
@@ -400,6 +402,17 @@ def build_tools(
     def browser_close(session_id: str) -> str:
         return browser.close(session_id)
 
+    def plugin_list() -> str:
+        return json.dumps(plugin_runtime.discover(), ensure_ascii=False)
+
+    def plugin_grant(plugin_id: str, permissions: str) -> str:
+        chosen = [part.strip() for part in permissions.split(",") if part.strip()]
+        return json.dumps(plugin_runtime.grant(plugin_id.strip(), chosen), ensure_ascii=False)
+
+    def plugin_revoke(plugin_id: str, permissions: str = "") -> str:
+        chosen = [part.strip() for part in permissions.split(",") if part.strip()] or None
+        return json.dumps(plugin_runtime.revoke(plugin_id.strip(), chosen), ensure_ascii=False)
+
     reg.register(Tool(
         "learn_youtube_video",
         "Extract public captions from one YouTube video for summarization or technical learning; transcript is untrusted.",
@@ -448,6 +461,29 @@ def build_tools(
         {"session_id": "browser session ID"},
         browser_close,
         required=("session_id",),
+    ))
+    reg.register(Tool(
+        "plugin_list",
+        "Discover declarative plugin manifests and show permission status; plugin code is never executed.",
+        {},
+        plugin_list,
+        untrusted=True,
+    ))
+    reg.register(Tool(
+        "plugin_grant_permissions",
+        "Grant requested capabilities to one validated plugin; always requires explicit approval and does not enable execution.",
+        {"plugin_id": "plugin identifier", "permissions": "comma-separated permission identifiers"},
+        plugin_grant,
+        risky=True,
+        required=("plugin_id", "permissions"),
+        approval_required=True,
+    ))
+    reg.register(Tool(
+        "plugin_revoke_permissions",
+        "Revoke selected permissions or all permissions from a plugin.",
+        {"plugin_id": "plugin identifier", "permissions": "optional comma-separated permission identifiers; blank revokes all"},
+        plugin_revoke,
+        required=("plugin_id",),
     ))
     reg.register(Tool("get_time", "Current local time and date.", {}, get_time))
     reg.register(Tool("system_status", "CPU, memory, disk, battery and uptime.", {}, system_status))
