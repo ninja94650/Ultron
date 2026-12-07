@@ -214,5 +214,14 @@ class LLMGatewayTests(unittest.TestCase):
             self.assertEqual([route.provider for route in routes], ["cloud"])
 
 
+    def test_route_objects_never_expose_api_key_values(self) -> None:
+        with self._env(OPENROUTER_API_KEY="do-not-expose"):
+            routes = llm_gateway.LLMGateway().route_candidates()
+            self.assertEqual(len(routes), 1)
+            self.assertFalse(hasattr(routes[0], "api_key"))
+            self.assertNotIn("do-not-expose", repr(routes[0]))
+            self.assertEqual(routes[0].api_key_name, "OPENROUTER_API_KEY")
+
+
 if __name__ == "__main__":
     unittest.main()
