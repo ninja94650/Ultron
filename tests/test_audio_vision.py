@@ -134,6 +134,15 @@ class VisionTests(unittest.TestCase):
         self.sv._analyze_ollama = lambda p, b: ("ollama:x", "ok")
         self.assertEqual(self.sv.analyze_screen("q")["provider"], "ollama:x")
         os.environ.pop("CLOUD_API_KEY"); os.environ.pop("VISION_PROVIDER")
+
+    def test_screen_vision_defaults_local_even_with_cloud_key(self):
+        os.environ["CLOUD_API_KEY"] = "k"
+        self.sv._analyze_cloud = lambda p, b: (_ for _ in ()).throw(AssertionError("cloud must stay off by default"))
+        self.sv._analyze_ollama = lambda p, b: ("ollama:local", "private result")
+        result = self.sv.analyze_screen("q")
+        self.assertEqual(result["provider"], "ollama:local")
+        os.environ.pop("CLOUD_API_KEY", None)
+
     def test_capture_failure_is_reported(self):
         def boom(**kw): raise RuntimeError("no display")
         self.sv.capture_monitor_png_bytes = boom
