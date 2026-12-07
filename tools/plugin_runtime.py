@@ -98,6 +98,10 @@ def _run_worker_process(command: list[str], cwd: Path, env: dict[str, str]) -> s
     kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
     kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
     kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    kernel32.GetThreadId.argtypes = [wintypes.HANDLE]
+    kernel32.GetThreadId.restype = wintypes.DWORD
+    kernel32.OpenThread.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenThread.restype = wintypes.HANDLE
     kernel32.ResumeThread.argtypes = [wintypes.HANDLE]
     kernel32.ResumeThread.restype = wintypes.DWORD
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
@@ -128,11 +132,26 @@ def _run_worker_process(command: list[str], cwd: Path, env: dict[str, str]) -> s
                 | getattr(subprocess, "CREATE_SUSPENDED", 0)
             ),
         )
-        if not kernel32.AssignProcessToJobObject(job, wintypes.HANDLE(int(process._handle))):
+        process_handle = wintypes.HANDLE(int(process._handle))
+        if not kernel32.AssignProcessToJobObject(job, process_handle):
             process.kill()
             process.wait()
             raise OSError(ctypes.get_last_error(), "Could not assign plugin worker to its Job Object; execution blocked.")
-        if kernel32.ResumeThread(wintypes.HANDLE(int(process._thread))) == 0xFFFFFFFF:
+        thread_id = kernel32.GetThreadId(process_handle)
+        if not thread_id:
+            process.kill()
+            process.wait()
+            raise OSError(ctypes.get_last_error(), "Could not identify the suspended plugin worker thread.")
+        thread_handle = kernel32.OpenThread(0x0002, False, thread_id)
+        if not thread_handle:
+            process.kill()
+            process.wait()
+            raise OSError(ctypes.get_last_error(), "Could not open the suspended plugin worker thread.")
+        try:
+            resumed = kernel32.ResumeThread(thread_handle)
+        finally:
+            kernel32.CloseHandle(thread_handle)
+        if resumed == 0xFFFFFFFF:
             process.kill()
             process.wait()
             raise OSError(ctypes.get_last_error(), "Could not start contained plugin worker.")
