@@ -34,6 +34,10 @@ log = logging.getLogger(__name__)
 _SECRET_ASSIGNMENT = re.compile(
     r"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|password|passwd|client[_-]?secret|secret)\s*([=:])\s*([^\s,;]+)"
 )
+_BEARER_TOKEN = re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]{16,}")
+_OPENAI_TOKEN = re.compile(r"\\bsk-[A-Za-z0-9_-]{16,}\\b")
+_GEMINI_TOKEN = re.compile(r"\\bAIza[0-9A-Za-z_-]{20,}\\b")
+_GITHUB_TOKEN = re.compile(r"\\bgh[pousr]_[A-Za-z0-9_]{20,}\\b")
 _PRIVATE_KEY = re.compile(
     r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----.*?-----END (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----",
     re.DOTALL,
@@ -105,14 +109,9 @@ class LLMGateway:
 
     def _model_is_free(self, provider: str, model: str) -> bool:
         normalized = model.strip().lower()
-        if provider == "openrouter" and normalized == "openrouter/free":
+        if provider == "openrouter" and (normalized == "openrouter/free" or normalized.endswith(":free")):
             return True
-        if normalized.endswith(":free"):
-            return True
-        return (
-            f"{provider.lower()}:{normalized}" in self.free_allowlist
-            or f"{provider.lower()}:*" in self.free_allowlist
-        )
+        return f"{provider.lower()}:{normalized}" in self.free_allowlist
 
     @staticmethod
     def _first_env(*names: str) -> str:
@@ -276,7 +275,10 @@ class LLMGateway:
         def clean(value: Any) -> Any:
             if isinstance(value, str):
                 value = _PRIVATE_KEY.sub("[REDACTED PRIVATE KEY]", value)
-                return _SECRET_ASSIGNMENT.sub(lambda match: f"{match.group(1)}{match.group(2)}[REDACTED]", value)
+                value = _SECRET_ASSIGNMENT.sub(lambda match: f"{match.group(1)}{match.group(2)}[REDACTED]", value)
+                for pattern in (_BEARER_TOKEN, _OPENAI_TOKEN, _GEMINI_TOKEN, _GITHUB_TOKEN):
+                    value = pattern.sub("[REDACTED TOKEN]", value)
+                return value
             if isinstance(value, list):
                 return [clean(item) for item in value]
             if isinstance(value, dict):
