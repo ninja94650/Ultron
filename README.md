@@ -1,6 +1,6 @@
 # ULTRON
 
-A local, voice-first engineering and security assistant in the spirit of J.A.R.V.I.S. It hears
+A cloud-powered, voice-first engineering and security assistant in the spirit of J.A.R.V.I.S. It hears
 a double clap or a wake word, takes spoken or typed requests, runs a multi-agent build and
 security-audit pipeline (LangGraph), inspects your screen, keeps reminders and memories, and
 watches the workstation in the background.
@@ -9,10 +9,10 @@ watches the workstation in the background.
 
 - **Triggers:** double clap, optional "Ultron, …" wake word, push-to-talk, and conversation mode (no clap needed for follow-ups).
 - **Speech:** Whisper transcription; text-to-speech via cloud or local voice, with barge-in.
-- **Assistant brain:** offline intent router for instant commands, plus a tool-using LLM (Ollama first, cloud fallback).
+- **Assistant brain:** offline intent router for instant commands, plus a tool-using LLM through a free-cloud-only provider gateway.
 - **Missions:** multi-agent pipeline (Scout, Architect, Full-Stack Developer, Security Engineer, Test Runner, Client Delivery) with security remediation loops.
 - **Screen vision:** capture and analyse the screen in debug, UI, security or read modes.
-- **Memory:** SQLite with embeddings (Ollama `nomic-embed-text`), lexical fallback, de-duplication, JSON backup and restore.
+- **Memory:** SQLite with local lexical memory recall (no embedding server required), de-duplication, JSON backup and restore.
 - **Reminders and timers:** persistent across restarts; missed reminders are announced at startup.
 - **Sentinel:** warns about sustained CPU, memory, disk and battery problems, and about new listening ports.
 - **Desktop:** system tray, Mission Control window, and a HUD with a status orb and chat log.
@@ -23,7 +23,6 @@ watches the workstation in the background.
 ## Requirements
 
 - Python 3.10 or newer
-- [Ollama](https://ollama.com) for local models (recommended)
 - Linux: `libportaudio2` for audio. macOS and Windows need no extra system packages for the core install.
 - Optional: a cloud API key (OpenAI-compatible) for chat, vision or speech
 
@@ -41,8 +40,6 @@ playwright install chromium               # download the browser runtime
 pip install -e ".[plugins]"                 # optional: Wasmtime WASI plugin sandbox
 pip install -e ".[desktop]"                # optional: desktop input controls
 cp .env.example .env                    # then edit it
-ollama pull nomic-embed-text          # optional: semantic memory search
-ollama pull qwen2.5vl:7b                # optional: screen vision
 python main.py --diagnostics            # systems check
 python main.py
 ```
@@ -59,13 +56,13 @@ Create separate keys in [Google AI Studio](https://aistudio.google.com/apikey) a
 in `.env`. ULTRON uses one configured provider per chat by default. If only a Groq key is configured,
 Groq is used. To send a request to Groq after Gemini fails, set
 `ULTRON_ALLOW_PROVIDER_FAILOVER=true`; that sends the same chat context to a second company. ULTRON
-will not fall back to Ollama when `ASSISTANT_PROVIDER=cloud`.
+ULTRON uses only configured free cloud providers and has no local LLM fallback.
 
 For strictly free use, keep the Google project on its Free tier with billing disabled and keep Groq
 on its Free plan; do not enable billing or upgrade. Free quotas vary and requests stop when a
 provider's limits are reached. Gemini's free tier may use submitted content to improve Google's
 products. Chat messages and saved context go to whichever online provider handles the request.
-Screen vision remains set to local Ollama.
+Screen vision uses eligible cloud vision providers; screenshots leave the device.
 
 ### Gemini Live voice
 
@@ -93,7 +90,7 @@ Install `requirements-media.txt`, then ask ULTRON to learn or summarize a public
 
 | Flag | Effect |
 |---|---|
-| `--diagnostics` | Check dependencies, microphone, Ollama models and configuration, then exit |
+| `--diagnostics` | Check dependencies, microphone and cloud-provider configuration, then exit |
 | `--no-voice` | Disable microphone and speech |
 | `--no-sentinel` | Disable background monitoring |
 | `--no-greeting` | Skip the startup greeting |
@@ -104,7 +101,7 @@ ULTRON supports optional WASI WebAssembly plugins in disposable child processes.
 
 ### Closed-loop desktop control
 
-Install `.[desktop]` and set `ULTRON_DESKTOP_CONTROL_ENABLED=true` to opt in. ULTRON captures and analyses the primary display, binds each approved input action to the exact recent screenshot, checks for screen changes before acting, then captures and analyses the result. Failed verification never triggers an automatic retry or undo. Desktop screenshot analysis remains local by default; cloud vision requires the separate `ULTRON_DESKTOP_ALLOW_CLOUD_VISION=true` opt-in. See `docs/DESKTOP_CONTROL.md`.
+Install `.[desktop]` and set `ULTRON_DESKTOP_CONTROL_ENABLED=true` to opt in. ULTRON captures and analyses the primary display, binds each approved input action to the exact recent screenshot, checks for screen changes before acting, then captures and analyses the result. Failed verification never triggers an automatic retry or undo. Desktop screenshot analysis uses cloud vision after approval; screenshots leave the device. Do not approve capture of sensitive content. See `docs/DESKTOP_CONTROL.md`.
 
 ### Optional browser automation
 
@@ -122,8 +119,8 @@ All settings are environment variables, documented in `.env.example`. Real envir
 override `.env`. Key settings:
 
 - `ULTRON_HONORIFIC`, `ULTRON_USER_NAME`: how ULTRON addresses you
-- `ASSISTANT_PROVIDER`, `OLLAMA_CHAT_MODEL`, `CLOUD_API_KEY`: model selection
-- `VISION_PROVIDER=ollama`: keep screenshots on this machine
+- `ASSISTANT_PROVIDER`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`: cloud model selection
+- `VISION_PROVIDER=cloud`: route screenshots to eligible cloud vision models
 - `CLAP_THRESHOLD`: tune with `python -m triggers.clap_listener --calibrate`
 - `ULTRON_DATA_DIR`: where databases are stored (default `./data`)
 - `ULTRON_LOG_LEVEL`: `DEBUG`, `INFO`, `WARNING`
@@ -140,7 +137,7 @@ python -m unittest discover -s tests -t . -v
 ```
 
 CI runs both on Python 3.10 and 3.12 (`.github/workflows/ci.yml`). The tests need no microphone,
-display, Ollama or network.
+display, network.
 
 ## Layout
 
@@ -160,8 +157,8 @@ docs/                 upgrade notes and history
 - **Clap never triggers:** run `--calibrate`, then lower `CLAP_THRESHOLD` or `CLAP_MIN_CREST`.
 - **Cuts you off mid-sentence:** raise `VOICE_SILENCE_SEC`.
 - **"Microphone unavailable":** install `libportaudio2` (Linux) and check `--diagnostics`.
-- **Assistant answers only built-in commands:** Ollama is not reachable or the chat model is not pulled.
-- **Memory search is keyword-only:** `nomic-embed-text` is not pulled.
+- **Assistant answers only built-in commands:** no eligible free cloud model is configured; check provider credentials and the exact free-model allowlist.
+- **Memory search is keyword-only:** ULTRON uses local lexical recall; no embedding model is installed.
 
 ## Security
 
@@ -169,13 +166,13 @@ See [SECURITY.md](SECURITY.md) for the threat model and how to report issues.
 
 ## Status
 
-Production candidate. Covered by automated tests (non-hardware logic). Not yet verified on real
+Development candidate. Covered by automated tests (non-hardware logic). Not yet verified on real
 microphones, speakers, displays or live model servers. Run the diagnostics and a short manual
 session before relying on it.
 
 ## Unified hybrid model gateway (free-tier first)
 
-ULTRON routes assistant chat, mission-agent completions and screen vision through `core/llm_gateway.py`. Screenshot analysis defaults to Ollama; cloud vision requires an explicit `VISION_PROVIDER=auto` or `cloud` choice. Configure provider credentials once in Windows Credential Manager (recommended) or local `.env`; provider adapters share one completion interface.
+ULTRON routes assistant chat, mission-agent completions and screen vision through `core/llm_gateway.py`. All model inference is cloud-only and restricted to eligible free routes. Screenshots are transmitted to the selected cloud vision provider. Configure provider credentials once in Windows Credential Manager (recommended) or local environment variables; provider adapters share one completion interface.
 
 ### Provider setup
 
@@ -194,7 +191,6 @@ ULTRON reads the OS credential manager automatically. Environment variables over
 - **Gemini:** set `GEMINI_API_KEY`, `GEMINI_CHAT_MODEL`, and add the exact verified-free model as `gemini:MODEL_ID` to `ULTRON_FREE_MODEL_ALLOWLIST`.
 - **Groq:** set `GROQ_API_KEY`, `GROQ_CHAT_MODEL`, and add the exact verified-free model as `groq:MODEL_ID`.
 - **Existing OpenAI-compatible endpoint:** set `CLOUD_API_KEY`, `CLOUD_BASE_URL`, `CLOUD_CHAT_MODEL`, and add `cloud:MODEL_ID` only after confirming it is free for your account.
-- **Ollama:** remains available for local-only sessions, offline operation and optional fallback. Vision images are converted to Ollama's local image payload format when routed locally.
 
 Set `ULTRON_PROVIDER_ORDER` to change provider priority. Task-specific model IDs can be set with provider prefixes such as `GROQ_CODING_MODEL`, `GEMINI_REASONING_MODEL` or `OPENROUTER_VISION_MODEL`. Every remote task model must independently pass the free-model check.
 
@@ -204,8 +200,8 @@ Set `ULTRON_PROVIDER_ORDER` to change provider priority. Task-specific model IDs
 - `ULTRON_FREE_MODEL_ALLOWLIST` is an explicit user-maintained list of `provider:model` entries. A model name alone is not proof of free access.
 - OpenRouter's `openrouter/free` route and model IDs ending in `:free` are treated as free-only routes; other provider/model pairs require explicit allowlisting.
 - Rate limits trigger provider cooldowns and rotation to another eligible configured provider. ULTRON does not rotate accounts or keys to evade quotas.
-- If all cloud routes fail or are rate-limited, ULTRON can use Ollama when `ULTRON_ALLOW_LOCAL_FALLBACK=true`; otherwise it reports that no eligible route is available.
-- `ULTRON_PRIVACY_MODE=local_only` blocks remote model routing. `ask_before_cloud` currently fails closed unless `ULTRON_CLOUD_CONSENT=true` is explicitly set; a per-request consent UI is still future work.
+- If all configured free cloud routes fail or are rate-limited, ULTRON reports that no eligible route is available. There is no local model fallback.
+- `ULTRON_PRIVACY_MODE=ask_before_cloud` fails closed unless `ULTRON_CLOUD_CONSENT=true` is explicitly set; a per-request consent UI is still future work.
 - Cloud TTS is disabled because no verified free TTS route is implemented; local TTS is used. Gemini Live is separately gated by the same privacy policy and requires its exact model in the free allowlist.
 - Common credential assignments and PEM private-key blocks are redacted from text messages before model transmission. This is defense-in-depth, not a guarantee that every secret format is detected.
 - Cloud prompts are sent to the chosen provider and are subject to that provider's current data-handling terms. Do not send confidential source code or sensitive data unless you have reviewed those terms.

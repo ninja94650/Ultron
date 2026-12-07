@@ -14,9 +14,9 @@ affected version, and impact. Expect an acknowledgement within 5 working days.
 - Only `http` and `https` URLs are opened.
 - Risky tools (`start_mission`, `forget`) need explicit confirmation, always after untrusted
   content (clipboard, screen, web) has been read in the same turn.
-- `VISION_PROVIDER=ollama` keeps screenshots on the local machine.
+- Screen analysis is cloud-only; screenshots are sent to an eligible provider after the user invokes/approves analysis. Do not approve sensitive screens.
 - The wake word is off by default. When enabled, room audio is transcribed locally and not stored.
-- API keys are read from the environment or `.env` only. `.env` is git-ignored.
+- API keys are read from Windows Credential Manager (or the OS keyring) first, with environment variables as a development fallback. `.env` is git-ignored.
 
 ## Optional WASI plugin worker
 
@@ -28,7 +28,7 @@ This is not yet a separate OS account, Windows AppContainer, Linux container, or
 
 Desktop input is disabled by default and requires `ULTRON_DESKTOP_CONTROL_ENABLED=true`. Each click, typing action, shortcut, and scroll requires fresh approval bound to its exact arguments and a recent screenshot fingerprint. ULTRON rejects stale observations, validates screen/input dimensions, captures a post-action frame, and never automatically retries or undoes an uncertain action. Recovery is observe-only.
 
-Desktop screenshot analysis is local by default; cloud vision requires the separate `ULTRON_DESKTOP_ALLOW_CLOUD_VISION=true` opt-in. Password, OTP, and payment fields are blocked by the declared focus description, but this is not a substitute for OS accessibility-based field inspection. Do not use desktop automation for credential entry, payments, banking, or other high-impact workflows.
+Desktop screenshot analysis uses eligible cloud vision providers after approval; screenshots leave the device. Do not use it on password, OTP, payment or otherwise sensitive screens. Password, OTP, and payment fields are blocked by the declared focus description, but this is not a substitute for OS accessibility-based field inspection. Do not use desktop automation for credential entry, payments, banking, or other high-impact workflows.
 
 ## Operator responsibilities
 

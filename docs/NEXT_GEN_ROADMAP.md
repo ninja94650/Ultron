@@ -1,21 +1,21 @@
 # ULTRON Next-Generation Roadmap
 
-**Goal:** Build a proactive desktop AI agent with powerful cloud-model intelligence, optional local inference, durable missions, safe computer use, privacy controls and verified outcomes.
+**Goal:** Build a proactive desktop AI agent with powerful cloud-model intelligence, durable missions, safe computer use, privacy controls and verified outcomes.
 
 ## Non-negotiable product constraints
 
 1. **One unified internal model API.** Users configure provider credentials once; ULTRON manages routing for chat, coding, reasoning, research and supported multimodal tasks.
 2. **Free-tier-first, hard zero-spend guard.** Prefer verified free models and provider tiers. Never call paid models, consume paid credits, subscribe or upgrade automatically.
-3. **Honest continuity, not fake unlimited usage.** Rotate only among enabled, eligible free providers when a quota or rate limit is reached. Respect account-level quotas and provider terms. If all are exhausted, queue, wait or offer local fallback.
-4. **Privacy by explicit routing and consent.** Cloud inference sends submitted data to the selected provider. Disclose provider/model and data-sharing status; provide local-only mode and sensitive-data controls.
+3. **Honest continuity, not fake unlimited usage.** Rotate only among enabled, eligible free providers when a quota or rate limit is reached. Respect account-level quotas and provider terms. If all are exhausted, queue, wait or report that no eligible provider is available.
+4. **Privacy by explicit routing and consent.** Cloud inference sends submitted data to the selected provider. Disclose provider/model and data-sharing status; provide cloud-consent mode and sensitive-data controls.
 5. **No hidden paid or cloud fallback.** Failover is allowed only among explicitly enabled routes that pass the free-only and privacy policies.
-6. **Optional local intelligence.** Ollama and local tools support offline use, private sessions and fallback; local model quality must not cap primary coding/reasoning capability.
+6. **No local LLM dependency.** Model-backed features use eligible cloud providers only. Local deterministic tools, SQLite storage and on-device voice utilities may continue without a model provider.
 7. **Independent Guardian Core.** No model, plugin, skill, webpage or sub-agent can grant permissions, bypass approvals or disable safety controls.
 8. **No false completion.** A mission is complete only after independent verification.
 
 ## Current baseline and gaps
 
-The development branch includes adaptive local/cloud routing, Ollama, OpenAI-compatible cloud clients, Google/Groq configuration, SQLite memory, task scheduling, multi-agent orchestration, Sentinel, browser automation, holographic dashboard, WASI plugin execution and screenshot-bound desktop actions.
+The development branch includes cloud-only routing, OpenAI-compatible cloud clients, Google/Groq configuration, SQLite memory, task scheduling, multi-agent orchestration, Sentinel, browser automation, holographic dashboard, WASI plugin execution and screenshot-bound desktop actions.
 
 Known gaps:
 - Routing is hard-coded to a small provider set; no central registry, verified free-tier metadata, quota state or user-facing rotation history exists.
@@ -40,7 +40,7 @@ Provider adapters implement one shared contract and normalize responses, stream 
 
 ### Provider registry and credentials
 
-Initial candidate adapters: OpenRouter, Google Gemini, Groq and Ollama. These are candidates, not guarantees of permanent free access.
+Initial candidate adapters: OpenRouter, Google Gemini and Groq. These are candidates, not guarantees of permanent free access.
 
 Registry metadata includes provider ID, adapter, endpoint, model IDs, capabilities, modalities, context window, free-tier eligibility, terms URL, quota metadata and verification timestamp.
 
@@ -58,7 +58,7 @@ Registry metadata includes provider ID, adapter, endpoint, model IDs, capabiliti
 4. On 429/quota errors, parse retry/reset hints, apply per-provider cooldowns and try the next eligible route.
 5. Never retry a paid model, rotate accounts/keys to evade limits, or replay non-idempotent tool actions.
 6. Preserve conversation context and report provider/model changes.
-7. If all eligible routes are exhausted, queue/wait or offer local fallback. Never make a paid request.
+7. If all eligible routes are exhausted, queue/wait or report provider unavailability; never switch to local or paid inference. Never make a paid request.
 8. Show quota only when provider data supports it; never invent remaining usage.
 
 A single OpenRouter key may simplify access to multiple models, but it does not provide unlimited quota. Multi-provider routing is the extensible design.
@@ -108,15 +108,15 @@ Outcome: powerful cloud models are available through one internal API, while spe
 
 Implementation:
 - Inventory all model call sites and route them through the gateway.
-- Add provider adapters and registry for OpenRouter, Gemini, Groq and Ollama, subject to verified current terms.
+- Add provider adapters and registry for OpenRouter, Gemini and Groq, subject to verified current terms.
 - Add provider enablement, credential storage and model capability metadata.
 - Route coding, reasoning, brainstorming, research and multimodal tasks by capability and quality.
 - Enforce ULTRON_MAX_SPEND=0. Reject paid models, paid endpoints, credits and automatic upgrades even if keys exist.
 - Add rate-limit parsing, retry-after handling, cooldowns, circuit breakers and free-route rotation.
 - Respect provider account limits; never rotate identities to evade quotas.
-- When all free routes are exhausted, queue/wait or ask before local fallback.
+- When all free routes are exhausted, queue/wait or report unavailability. No local model fallback.
 - Add cloud_free_first, ask_before_cloud and local_only modes.
-- Preserve existing features and Ollama compatibility.
+- Preserve existing features without adding a local LLM dependency.
 
 Acceptance tests:
 - Paid/unknown routes are rejected before network access.
@@ -156,7 +156,7 @@ Start with authenticated local-network pairing and encrypted messages. Keep came
 
 - No paid APIs, credits, subscriptions, mandatory hosted databases or analytics SDKs.
 - Free availability, limits, model support and terms must be re-verified before enabling providers.
-- SQLite remains the local state store; Ollama remains optional for local inference.
+- SQLite remains the local state store; model inference is cloud-only.
 - Pin dependencies, review licenses, scan packages and produce an SBOM.
 
 ## Priority order
@@ -173,7 +173,7 @@ Start with authenticated local-network pairing and encrypted messages. Keep came
 
 - Every model call uses the gateway; no hidden provider bypass remains.
 - Tests prove paid routes are blocked, quotas respected and rotations transparent.
-- local_only has zero cloud egress; cloud modes disclose destinations/data classes.
+- Cloud-only modes disclose destinations/data classes; local_only blocks model inference entirely.
 - Guardian Core authorizes mutations independently of model output.
 - Documentation lists data accessed, stored, transmitted and deletion behavior.
 - CI passes on supported platforms.

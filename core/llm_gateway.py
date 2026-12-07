@@ -1,14 +1,13 @@
-"""Unified cloud/local model gateway with a hard free-only routing policy.
+"""Unified cloud-only model gateway with a hard free-only routing policy.
 
-All model-backed features should use this module instead of creating provider
-clients directly. Cloud routes are eligible only when their model is explicitly
+All model-backed features use this module instead of creating provider clients
+directly. Cloud routes are eligible only when their model is explicitly
 free (OpenRouter's free-only router or a ':free' model) or is present in the
 user-maintained ULTRON_FREE_MODEL_ALLOWLIST.
 """
 
 from __future__ import annotations
 
-import base64
 import email.utils
 import logging
 import os
@@ -26,11 +25,6 @@ try:
     from openai import OpenAI
 except ImportError:  # pragma: no cover - optional dependency in minimal installs
     OpenAI = None  # type: ignore[assignment]
-
-try:
-    from ollama import Client as OllamaClient
-except ImportError:  # pragma: no cover - optional dependency
-    OllamaClient = None  # type: ignore[assignment]
 
 log = logging.getLogger(__name__)
 
@@ -85,12 +79,11 @@ class LLMGateway:
             self.zero_spend = False
         if not self.zero_spend:
             log.error("ULTRON_MAX_SPEND must remain 0; paid inference is disabled.")
-        self.allow_local_fallback = self._env_bool("ULTRON_ALLOW_LOCAL_FALLBACK", True)
         self.provider_pref = os.getenv("ASSISTANT_PROVIDER", "cloud").strip().lower()
         self.provider_order = list(dict.fromkeys(
             item.strip().lower()
             for item in os.getenv(
-                "ULTRON_PROVIDER_ORDER", "openrouter,gemini,groq,cloud,ollama"
+                "ULTRON_PROVIDER_ORDER", "openrouter,gemini,groq,cloud"
             ).split(",")
             if item.strip()
         ))
@@ -142,8 +135,7 @@ class LLMGateway:
             return None
         base_url = os.getenv(base_name, default_base).strip() or default_base
         parsed = urlparse(base_url)
-        loopback_hosts = {"localhost", "127.0.0.1", "::1"}
-        if parsed.scheme != "https" and not (parsed.scheme == "http" and parsed.hostname in loopback_hosts):
+        if parsed.scheme != "https":
             return None
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             return None
@@ -162,59 +154,31 @@ class LLMGateway:
     def _configured_routes(
         self, task: str = "", needs_vision: bool = False, route_mode: str = "default"
     ) -> list[ProviderRoute]:
-        if route_mode == "local_only" or self.privacy_mode == "local_only":
-            return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
-        if route_mode not in ("default", "cloud_only", "local_only"):
-            return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
-        if not self.zero_spend:
+        """Return eligible remote providers only; no local model backend is supported."""
+        if route_mode not in ("default", "cloud_only"):
+            return []
+        if not self.zero_spend or self.privacy_mode == "local_only":
             return []
         if self.privacy_mode not in ("cloud_free_first", "ask_before_cloud"):
-            log.warning("Unknown ULTRON_PRIVACY_MODE; refusing remote model routing.")
-            return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
+            log.warning("Unknown ULTRON_PRIVACY_MODE; refusing model routing.")
+            return []
         if self.privacy_mode == "ask_before_cloud" and not self._env_bool("ULTRON_CLOUD_CONSENT", False):
-            # No UI consent callback is wired into this gateway yet: fail closed.
-            if route_mode == "cloud_only" or not self.allow_local_fallback:
-                return []
-            return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
+            return []
 
         openrouter_model = self._task_model("OPENROUTER", task, needs_vision) or "openrouter/free"
         gemini_model = self._task_model("GEMINI", task, needs_vision)
         groq_model = self._task_model("GROQ", task, needs_vision) or os.getenv("GROQ_CHAT_MODEL", "").strip()
         cloud_model = self._task_model("CLOUD", task, needs_vision) or os.getenv("CLOUD_CHAT_MODEL", "").strip()
-
         candidates: dict[str, ProviderRoute | None] = {
-            "openrouter": self._cloud_route(
-                "openrouter", ("OPENROUTER_API_KEY",), "OPENROUTER_BASE_URL",
-                "https://openrouter.ai/api/v1", ("OPENROUTER_MODEL",), openrouter_model,
-            ),
-            "gemini": self._cloud_route(
-                "gemini", ("GEMINI_API_KEY", "GOOGLE_API_KEY"), "GEMINI_BASE_URL",
-                "https://generativelanguage.googleapis.com/v1beta/openai/",
-                ("GEMINI_CHAT_MODEL",), gemini_model,
-            ),
-            "groq": self._cloud_route(
-                "groq", ("GROQ_API_KEY",), "GROQ_BASE_URL",
-                "https://api.groq.com/openai/v1", ("GROQ_CHAT_MODEL",), groq_model,
-            ),
-            "cloud": self._cloud_route(
-                "cloud", ("CLOUD_API_KEY",), "CLOUD_BASE_URL",
-                "https://api.openai.com/v1", ("CLOUD_CHAT_MODEL",), cloud_model,
-            ),
+            "openrouter": self._cloud_route("openrouter", ("OPENROUTER_API_KEY",), "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1", ("OPENROUTER_MODEL",), openrouter_model),
+            "gemini": self._cloud_route("gemini", ("GEMINI_API_KEY", "GOOGLE_API_KEY"), "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/", ("GEMINI_CHAT_MODEL",), gemini_model),
+            "groq": self._cloud_route("groq", ("GROQ_API_KEY",), "GROQ_BASE_URL", "https://api.groq.com/openai/v1", ("GROQ_CHAT_MODEL",), groq_model),
+            "cloud": self._cloud_route("cloud", ("CLOUD_API_KEY",), "CLOUD_BASE_URL", "https://api.openai.com/v1", ("CLOUD_CHAT_MODEL",), cloud_model),
         }
-        routes: list[ProviderRoute] = []
-        for name in self.provider_order:
-            route = candidates.get(name)
-            if route is not None:
-                routes.append(route)
-        if self.provider_pref == "ollama":
-            return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
+        routes = [candidates[name] for name in self.provider_order if name in candidates and candidates[name] is not None]
         if self.provider_pref not in ("auto", "cloud", ""):
-            # Unknown provider preference must not silently select a remote route.
-            return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
-        if route_mode != "cloud_only" and self.allow_local_fallback:
-            routes.extend(self._local_routes(task=task, needs_vision=needs_vision))
+            return []
         return self._not_cooled(routes)
-
     def _task_model(self, prefix: str, task: str, needs_vision: bool) -> str:
         lower = task.lower()
         suffixes: list[str] = []
@@ -230,27 +194,6 @@ class LLMGateway:
             if value:
                 return value
         return os.getenv(f"{prefix}_MODEL", "").strip()
-
-    def _local_routes(self, task: str = "", needs_vision: bool = False) -> list[ProviderRoute]:
-        if OllamaClient is None:
-            return []
-        if self.provider_pref not in ("auto", "ollama", "cloud", ""):
-            return []
-        lower = task.lower()
-        if needs_vision or any(word in lower for word in ("vision", "image", "screenshot")):
-            model = self._first_env("OLLAMA_VISION_MODEL")
-        elif any(word in lower for word in ("code", "coding", "program", "implement", "debug", "refactor")):
-            model = self._first_env("OLLAMA_CODE_MODEL")
-        elif any(word in lower for word in ("reason", "architect", "plan", "brainstorm", "research")):
-            model = self._first_env("OLLAMA_REASONING_MODEL")
-        else:
-            model = self._first_env("OLLAMA_FAST_MODEL")
-        model = model or self._first_env("OLLAMA_CHAT_MODEL") or "qwen2.5:7b-instruct"
-        return [ProviderRoute(
-            provider="ollama", model=model,
-            base_url=os.getenv("OLLAMA_HOST", "http://localhost:11434").strip(),
-            local=True, free=True,
-        )]
 
     def _not_cooled(self, routes: list[ProviderRoute]) -> list[ProviderRoute]:
         now = time.monotonic()
@@ -331,47 +274,7 @@ class LLMGateway:
         with self._lock:
             self._down_until[provider] = time.monotonic() + max(1.0, delay)
 
-    @staticmethod
-    def _ollama_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        converted: list[dict[str, Any]] = []
-        for message in messages:
-            content = message.get("content", "")
-            if not isinstance(content, list):
-                converted.append(dict(message))
-                continue
-            text_parts: list[str] = []
-            images: list[bytes] = []
-            for part in content:
-                if not isinstance(part, dict):
-                    continue
-                if part.get("type") == "text":
-                    text_parts.append(str(part.get("text", "")))
-                elif part.get("type") == "image_url":
-                    image = part.get("image_url", {})
-                    url = image.get("url", "") if isinstance(image, dict) else ""
-                    if not isinstance(url, str) or not url.startswith("data:") or "," not in url:
-                        raise GatewayUnavailable("Local vision requires an inline data-URL image.")
-                    try:
-                        images.append(base64.b64decode(url.split(",", 1)[1], validate=True))
-                    except (ValueError, TypeError):
-                        raise GatewayUnavailable("Local vision received an invalid image payload.") from None
-            converted.append({
-                "role": message.get("role", "user"),
-                "content": "\n".join(text_parts),
-                **({"images": images} if images else {}),
-            })
-        return converted
-
     def _call(self, route: ProviderRoute, messages: list[dict[str, Any]], json_mode: bool, temperature: float) -> str:
-        if route.local:
-            if OllamaClient is None:
-                raise GatewayUnavailable("Ollama client is not installed.")
-            client = OllamaClient(host=route.base_url, timeout=self.timeout)
-            kwargs: dict[str, Any] = {"options": {"temperature": temperature}}
-            if json_mode:
-                kwargs["format"] = "json"
-            response = client.chat(model=route.model, messages=self._ollama_messages(messages), **kwargs)
-            return (getattr(response.message, "content", "") or "").strip()
         if OpenAI is None:
             raise GatewayUnavailable("Install the OpenAI-compatible provider client: pip install openai")
         api_key = get_secret(route.api_key_name)
@@ -405,7 +308,7 @@ class LLMGateway:
             if self.privacy_mode == "ask_before_cloud" and not self._env_bool("ULTRON_CLOUD_CONSENT", False):
                 raise GatewayConsentRequired("Cloud use requires explicit consent; no consent UI is connected yet.")
             raise GatewayUnavailable(
-                "No eligible free model is available. Check provider keys/free-model allowlist, wait for quota reset, or enable Ollama."
+                "No eligible free cloud model is available. Check provider keys and the exact free-model allowlist, or wait for a provider quota reset."
             )
 
         safe_messages = self.sanitize_messages(messages)

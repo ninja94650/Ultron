@@ -1,4 +1,4 @@
-"""ULTRON persistent memory: SQLite + Ollama embeddings with lexical fallback.
+"""ULTRON persistent memory: SQLite storage with local lexical recall.
 
 Upgrades over v1
 ----------------
@@ -9,9 +9,7 @@ Upgrades over v1
   ("remember that my college project demo is on Friday").
 * Conversation log (``conversation_turns``) so the assistant keeps short-term
   continuity across restarts.
-* Ollama failures trigger a back-off window so the UI never stalls on a dead
-  embedding server; recall silently degrades to lexical scoring.
-* Query-embedding LRU cache and a small recency bonus in ``recall``.
+* Recall uses local lexical scoring only; no embedding server is required.
 """
 
 from __future__ import annotations
@@ -21,21 +19,12 @@ import json
 import os
 import sqlite3
 import threading
-import time
-from collections import OrderedDict
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator, Literal
 
-import numpy as np
-
 from core.config import data_path
-
-try:
-    from ollama import Client as OllamaClient
-except ImportError:  # pragma: no cover - optional at import time
-    OllamaClient = None  # type: ignore[assignment]
 
 MemoryKind = Literal["workspace", "tech_stack", "security_pattern", "user_fact"]
 VALID_KINDS: tuple[str, ...] = ("workspace", "tech_stack", "security_pattern", "user_fact")
@@ -65,16 +54,6 @@ class UltronMemoryStore:
         self.db_path = Path(raw_path).resolve()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
 
-        self.ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-        self.embed_model = os.getenv("OLLAMA_EMBED_MODEL", "nomic-embed-text").strip()
-        self._embed_timeout = float(os.getenv("OLLAMA_EMBED_TIMEOUT_SEC", "8"))
-        self._ollama = (
-            OllamaClient(host=self.ollama_host, timeout=self._embed_timeout)
-            if OllamaClient is not None
-            else None
-        )
-        self._embed_backoff_until = 0.0
-        self._query_cache: OrderedDict[str, np.ndarray | None] = OrderedDict()
         self._lock = threading.RLock()
 
         self._init_db()
@@ -138,58 +117,7 @@ class UltronMemoryStore:
                     (_content_hash(row["kind"], row["title"], row["content"]), row["id"]),
                 )
 
-    # ---------------------------------------------------------- embeddings --
-    def _embed_text(self, text: str) -> np.ndarray | None:
-        cleaned = " ".join(text.split()).strip()[:4000]
-        if not cleaned or self._ollama is None:
-            return None
-        if time.monotonic() < self._embed_backoff_until:
-            return None
-        try:
-            resp = self._ollama.embed(model=self.embed_model, input=cleaned)
-            vectors = getattr(resp, "embeddings", None)
-            if not vectors and isinstance(resp, dict):
-                vectors = resp.get("embeddings")
-            if not vectors or not vectors[0]:
-                return None
-            vec = np.asarray(vectors[0], dtype=np.float32)
-            norm = float(np.linalg.norm(vec))
-            if norm == 0.0:
-                return None
-            return vec / norm
-        except Exception:
-            # Ollama is down / model missing: stop hammering it for a minute.
-            self._embed_backoff_until = time.monotonic() + 60.0
-            return None
-
-    def _embed_query_cached(self, query: str) -> np.ndarray | None:
-        key = " ".join(query.lower().split())[:500]
-        if key in self._query_cache:
-            self._query_cache.move_to_end(key)
-            return self._query_cache[key]
-        vec = self._embed_text(query)
-        if vec is not None:  # never cache failures
-            self._query_cache[key] = vec
-            while len(self._query_cache) > 64:
-                self._query_cache.popitem(last=False)
-        return vec
-
-    @staticmethod
-    def _vec_to_blob(vec: np.ndarray | None) -> tuple[bytes | None, int]:
-        if vec is None:
-            return None, 0
-        return vec.astype(np.float32).tobytes(), int(vec.shape[0])
-
-    @staticmethod
-    def _blob_to_vec(blob: bytes | None, dim: int) -> np.ndarray | None:
-        if not blob or dim <= 0:
-            return None
-        vec = np.frombuffer(blob, dtype=np.float32)
-        if vec.shape[0] != dim:
-            return None
-        norm = float(np.linalg.norm(vec))
-        return vec / norm if norm > 0.0 else None
-
+    # ---------------------------------------------------------- lexical recall --
     @staticmethod
     def _lexical_score(query: str, title: str, content: str, tags: list[str]) -> float:
         q_tokens = {w.lower().strip(".,!?;:'\"") for w in query.split() if len(w) > 2}
@@ -238,8 +166,7 @@ class UltronMemoryStore:
                     conn.execute("UPDATE memories SET created_at = ? WHERE id = ?", (created_at, dup["id"]))
                     return int(dup["id"])
 
-            vec = self._embed_text(f"[{kind}] {clean_title}\nTags: {', '.join(tag_list)}\n{clean_content[:2000]}")
-            blob, dim = self._vec_to_blob(vec)
+            blob, dim = None, 0
 
             with self._conn() as conn:
                 cur = conn.execute(
@@ -276,8 +203,7 @@ class UltronMemoryStore:
                 return False
             kind = existing["kind"]
 
-            vec = self._embed_text(f"[{kind}] {clean_title}\nTags: {', '.join(tag_list)}\n{clean_content[:2000]}")
-            blob, dim = self._vec_to_blob(vec)
+            blob, dim = None, 0
 
             with self._conn() as conn:
                 cur = conn.execute(
@@ -335,7 +261,7 @@ class UltronMemoryStore:
             "memories": sum(kinds.values()),
             "by_kind": kinds,
             "conversation_turns": turns,
-            "semantic_search": time.monotonic() >= self._embed_backoff_until and self._ollama is not None,
+            "semantic_search": False,
         }
 
     # -------------------------------------------------------------- recall --
@@ -346,8 +272,6 @@ class UltronMemoryStore:
         limit: int = 6,
         min_score: float = 0.15,
     ) -> list[dict[str, Any]]:
-        query_vec = self._embed_query_cached(query)
-
         sql = (
             "SELECT id, kind, title, content, project_dir, tags_json, embedding_blob, embedding_dim, created_at "
             "FROM memories"
@@ -366,13 +290,7 @@ class UltronMemoryStore:
         for rank, row in enumerate(rows):
             tags = json.loads(row["tags_json"] or "[]")
             lex = self._lexical_score(query, row["title"], row["content"], tags)
-            vec = self._blob_to_vec(row["embedding_blob"], int(row["embedding_dim"] or 0))
-
-            if query_vec is not None and vec is not None and query_vec.shape == vec.shape:
-                cos = float(np.dot(query_vec, vec))
-                score = 0.8 * max(0.0, cos) + 0.2 * lex
-            else:
-                score = lex
+            score = lex
 
             # Gentle recency bonus (<= 0.03) so fresh facts win ties.
             if score > 0:
