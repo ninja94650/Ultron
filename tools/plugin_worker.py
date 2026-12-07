@@ -5,6 +5,7 @@ No directories are preopened and only WASI Preview 1 imports are linked.
 """
 from __future__ import annotations
 
+import errno
 import sys
 
 try:
@@ -45,8 +46,23 @@ def main() -> int:
         wasi = wasmtime.WasiConfig()
         wasi.argv = ["ultron-plugin"]
         wasi.stdin_file = str(input_path)
-        wasi.stdout_file = str(output_path)
-        wasi.stderr_file = str(error_path)
+        stdout_buffer = bytearray()
+        stderr_buffer = bytearray()
+
+        def capture_stdout(chunk: bytes) -> int:
+            if len(stdout_buffer) + len(chunk) > 16 * 1024:
+                return -errno.EFBIG
+            stdout_buffer.extend(chunk)
+            return len(chunk)
+
+        def capture_stderr(chunk: bytes) -> int:
+            if len(stderr_buffer) + len(chunk) > 4 * 1024:
+                return -errno.EFBIG
+            stderr_buffer.extend(chunk)
+            return len(chunk)
+
+        wasi.stdout_custom = capture_stdout
+        wasi.stderr_custom = capture_stderr
         store.set_wasi(wasi)
         linker = wasmtime.Linker(engine)
         linker.define_wasi()
@@ -57,10 +73,13 @@ def main() -> int:
         except KeyError as exc:
             raise RuntimeError("WASI plugin must export the command entrypoint _start.") from exc
         start(store)
+        output_path.write_bytes(stdout_buffer)
+        error_path.write_bytes(stderr_buffer[:2000])
         return 0
     except Exception as exc:
         try:
-            error_path.write_text(f"{type(exc).__name__}: {exc}"[:2000], encoding="utf-8")
+            detail = bytes(stderr_buffer[:1200]) + f"\\n{type(exc).__name__}: {exc}".encode("utf-8", errors="replace")
+            error_path.write_bytes(detail[:2000])
         except OSError:
             pass
         return 1
