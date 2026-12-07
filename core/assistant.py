@@ -408,7 +408,13 @@ class UltronAssistant:
 
     def _tool_needs_confirmation(self, name: str, source: str, tainted: bool) -> bool:
         tool = self.tools.get(name)
-        if tool is None or not tool.risky:
+        if tool is None:
+            return False
+        # Some operations (notably browser interaction) require approval from every
+        # input channel, even typed requests and even when general auto-run is enabled.
+        if tool.approval_required:
+            return True
+        if not tool.risky:
             return False
         if tainted or name == "forget":
             return True
