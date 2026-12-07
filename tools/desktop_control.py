@@ -21,7 +21,6 @@ from core.config import env_bool
 from tools.screen_vision import analyze_png_bytes, capture_monitor_png_bytes
 
 _OBSERVATION_TTL_SEC = 30
-_MAX_OBSERVATIONS = 4
 _MAX_TEXT_CHARS = 300
 _ALLOWED_HOTKEYS = {
     "ctrl+l", "ctrl+f", "ctrl+c", "ctrl+a", "ctrl+z", "ctrl+y",
@@ -115,14 +114,12 @@ class DesktopController:
         ]
         for key in expired:
             self._observations.pop(key, None)
-        while len(self._observations) > _MAX_OBSERVATIONS:
-            oldest = min(self._observations, key=lambda key: self._observations[key].created_at)
-            self._observations.pop(oldest, None)
         return observation_id, observation
 
     def observe(self, question: str = "Describe the current desktop and identify actionable visible UI elements.") -> str:
         """Capture one frame and analyse that exact image."""
         with self._lock:
+            self._observations.clear()
             png = self._capture()
             result = self._analyze(question[:500], png, "ui")
             analysis = str(result.get("analysis", ""))[:3500]
@@ -163,6 +160,7 @@ class DesktopController:
         return observation
 
     def _after_action(self, before: _Observation, expected_result: str, action_name: str, status: str = "ACTION SENT") -> str:
+        self._observations.clear()
         try:
             after_png = self._capture()
             changed = self._changed_percent(before.png, after_png)
