@@ -25,7 +25,7 @@ Set `ULTRON_DESKTOP_CONTROL_ENABLED=true` in `.env`. Screenshot analysis stays l
 - Short printable ASCII text into a visibly focused, non-sensitive field.
 - A small allow-list of shortcuts (for example `ctrl+l`, `ctrl+f`, `ctrl+s`, `esc`).
 - Scroll up to five steps at one coordinate.
-- Observation IDs expire after 30 seconds; at most four are retained.
+- Observation IDs expire after 30 seconds; each new observation or completed action invalidates all older action tokens.
 - Actions are serialised and always require explicit approval.
 - Password, one-time-code, and payment fields are blocked by the supplied focus description.
 - Multiline, control-character, and non-ASCII text are blocked.
