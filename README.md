@@ -32,6 +32,7 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 pip install -r requirements-voice.txt   # optional: microphone and Whisper
 pip install -e ".[live]"                 # optional: low-latency Gemini Live voice
+pip install -r requirements-media.txt   # optional: YouTube caption extraction / learning
 cp .env.example .env                    # then edit it
 ollama pull nomic-embed-text          # optional: semantic memory search
 ollama pull qwen2.5vl:7b                # optional: screen vision
@@ -77,7 +78,7 @@ use one provider at a time and review its free quota and data policy first.
 
 Or install as a command: `pip install -e ".[voice]"` then run `ultron`.
 
-### Options
+#### YouTube learning (optional)\n\nInstall `requirements-media.txt`, then ask ULTRON to learn or summarize a public YouTube video. ULTRON fetches metadata and available captions only; it does not download the video. Captions are treated as untrusted source material.\n\n## Options
 
 | Flag | Effect |
 |---|---|
