@@ -124,6 +124,43 @@ def _result(provider: str, analysis: str, save_path: Path | None, started: float
     }
 
 
+
+def _analyze_with_gateway(prompt: str, png_bytes: bytes, route_mode: str) -> tuple[str, str]:
+    encoded = base64.b64encode(png_bytes).decode("ascii")
+    messages = [
+        {"role": "system", "content": ULTRON_JARVIS_PERSONA},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}},
+            ],
+        },
+    ]
+    timeout = float(os.getenv("VISION_TIMEOUT_SEC", "90"))
+    result = LLMGateway(timeout=timeout).complete(
+        messages,
+        task=prompt,
+        temperature=0.2,
+        needs_vision=True,
+        route_mode=route_mode,
+    )
+    return (
+        f"{result.get('provider', 'unknown')}:{result.get('model', 'unknown')}",
+        str(result.get("content", "")),
+    )
+
+
+def _analyze_cloud(prompt: str, png_bytes: bytes) -> tuple[str, str]:
+    """Compatibility adapter; cloud requests still pass through the free-only gateway."""
+    return _analyze_with_gateway(prompt, png_bytes, "cloud_only")
+
+
+def _analyze_ollama(prompt: str, png_bytes: bytes) -> tuple[str, str]:
+    """Compatibility adapter; local vision still passes through the shared gateway."""
+    return _analyze_with_gateway(prompt, png_bytes, "local_only")
+
+
 def analyze_png_bytes(
     question: str,
     png_bytes: bytes,
@@ -187,7 +224,7 @@ def analyze_screen(
     reuse_last: bool = False,
     region: tuple[int, int, int, int] | None = None,
 ) -> dict[str, Any]:
-    """Capture or reuse a frame, then analyse it through the unified gateway."""
+    """Capture or reuse a frame and try only policy-eligible gateway routes."""
     started = time.monotonic()
     mode = mode if mode in _MODE_INSTRUCTIONS else "general"
 
@@ -206,17 +243,37 @@ def analyze_screen(
                 region=region,
             )
         except Exception as exc:
-            return _result(
-                "error",
-                f"Screen vision failed: could not capture the screen ({type(exc).__name__}).",
-                save_path,
-                started,
-            )
+            return _result("error", f"Screen vision failed: could not capture the screen ({exc}).", save_path, started)
         with _last_lock:
             _last_capture["png"] = png_bytes
             _last_capture["ts"] = time.monotonic()
 
-    result = analyze_png_bytes(question, png_bytes, mode=mode)
-    result["screenshot"] = str(save_path) if save_path else None
-    result["elapsed_sec"] = round(time.monotonic() - started, 2)
-    return result
+    prompt = _build_prompt(question, mode)
+    preference = os.getenv("VISION_PROVIDER", "auto").strip().lower()
+    cloud_ready = any(
+        os.getenv(key, "").strip()
+        for key in ("OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GROQ_API_KEY", "CLOUD_API_KEY")
+    )
+    if preference == "ollama":
+        order = [("ollama", _analyze_ollama)]
+    elif preference == "cloud":
+        order = [("cloud", _analyze_cloud)]
+    elif cloud_ready:
+        order = [("cloud", _analyze_cloud), ("ollama", _analyze_ollama)]
+    else:
+        order = [("ollama", _analyze_ollama)]
+
+    errors: list[str] = []
+    for name, analyzer in order:
+        try:
+            provider, analysis = analyzer(prompt, png_bytes)
+            if analysis.strip():
+                result = _result(provider, analysis, save_path, started)
+                result["elapsed_sec"] = round(time.monotonic() - started, 2)
+                return result
+            errors.append(f"{name}: empty response")
+        except Exception as exc:
+            errors.append(f"{name}: {exc}")
+            log.warning("[ScreenVision] %s gateway route failed (%s).", name, type(exc).__name__)
+
+    return _result("error", f"Screen vision failed: {'; '.join(errors)}", save_path, started)
