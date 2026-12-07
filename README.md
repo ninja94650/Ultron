@@ -16,7 +16,7 @@ watches the workstation in the background.
 - **Reminders and timers:** persistent across restarts; missed reminders are announced at startup.
 - **Sentinel:** warns about sustained CPU, memory, disk and battery problems, and about new listening ports.
 - **Desktop:** system tray, Mission Control window, and a HUD with a status orb and chat log.
-- **Hologram:** optional paired browser dashboard with live telemetry and remote voice-stop/privacy controls.
+- **Hologram:** optional paired browser dashboard with live telemetry and remote voice-stop/privacy controls.\n- **Plugin sandbox:** optional WASI WebAssembly plugins in disposable worker processes, with no preopened filesystem or network, bounded memory/fuel/time, and explicit per-run approval.\n- **Desktop control:** opt-in observe → approve → act → verify → re-observe loop with screenshot-bound actions and no automatic retries.
 
 ## Requirements
 
@@ -35,7 +35,7 @@ pip install -r requirements-voice.txt   # optional: microphone and Whisper
 pip install -e ".[live]"                 # optional: low-latency Gemini Live voice
 pip install -r requirements-media.txt   # optional: YouTube caption extraction / learning
 pip install -e ".[browser]"              # optional: isolated browser automation
-playwright install chromium               # download the browser runtime
+playwright install chromium               # download the browser runtime\npip install -e ".[plugins]"                 # optional: Wasmtime WASI plugin sandbox\npip install -e ".[desktop]"                # optional: desktop input controls
 cp .env.example .env                    # then edit it
 ollama pull nomic-embed-text          # optional: semantic memory search
 ollama pull qwen2.5vl:7b                # optional: screen vision
@@ -94,7 +94,7 @@ Or install as a command: `pip install -e ".[voice]"` then run `ultron`.
 
 ULTRON can discover declarative manifests under `plugins/<plugin-id>/plugin.json`, show requested permissions, and grant or revoke supported capabilities with explicit approval. This is metadata-only: plugin code is not imported or executed until a separately isolated worker runtime is implemented. See `docs/PLUGIN_RUNTIME.md`.
 
-### Optional browser automation
+### Closed-loop desktop control\n\nInstall `.[desktop]` and set `ULTRON_DESKTOP_CONTROL_ENABLED=true` to opt in. ULTRON captures and analyses the primary display, binds each approved input action to the exact recent screenshot, checks for screen changes before acting, then captures and analyses the result. Failed verification never triggers an automatic retry or undo. Desktop screenshot analysis remains local by default; cloud vision requires the separate `ULTRON_DESKTOP_ALLOW_CLOUD_VISION=true` opt-in. See `docs/DESKTOP_CONTROL.md`.\n\n### Optional browser automation
 
 Install the browser extra and Chromium as shown above. ULTRON can open public pages, read visible page text, click one exact visible link or non-submitting button, and fill ordinary labelled inputs. Every click and text-entry action requires a separate explicit approval, even when general auto-run is enabled. Credentials, one-time codes, payment fields, form submission, downloads, private/local network destinations, and persistent browser profiles are blocked. Browser sessions are temporary and expire after 15 minutes.
 
