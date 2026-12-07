@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import urllib.error
 import unittest
 import urllib.request
 from pathlib import Path
@@ -29,8 +30,18 @@ class HoloWebTests(unittest.TestCase):
                 html = resp.read().decode("utf-8")
             self.assertIn("U L T R O N // GUARDIAN HOLOGRAM", html)
             self.assertIn("prefers-reduced-motion", html)
+            self.assertIn("X-ULTRON-Token", html)
+            token = srv.pairing_info()["token"]
 
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/telemetry", timeout=5) as resp:
+            with self.assertRaises(urllib.error.HTTPError) as denied:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/telemetry", timeout=5)
+            self.assertEqual(denied.exception.code, 401)
+
+            telemetry_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/telemetry",
+                headers={"X-ULTRON-Token": token},
+            )
+            with urllib.request.urlopen(telemetry_req, timeout=5) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             self.assertEqual(data["state"], "thinking")
             self.assertEqual(data["cpu_percent"], 22.5)
@@ -38,7 +49,7 @@ class HoloWebTests(unittest.TestCase):
             req = urllib.request.Request(
                 f"http://127.0.0.1:{port}/api/action",
                 data=json.dumps({"action": "emergency_stop"}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", "X-ULTRON-Token": token},
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
