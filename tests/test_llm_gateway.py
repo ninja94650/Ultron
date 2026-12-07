@@ -1,0 +1,122 @@
+"""Tests for ULTRON's free-only unified model gateway."""
+
+from __future__ import annotations
+
+import os
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from core import llm_gateway
+
+
+class _FakeResponse:
+    def __init__(self, text: str = "ok") -> None:
+        self.choices = [SimpleNamespace(message=SimpleNamespace(content=text))]
+
+
+class _RateLimited(Exception):
+    status_code = 429
+
+    def __init__(self) -> None:
+        self.response = SimpleNamespace(headers={"retry-after": "17"})
+
+
+class LLMGatewayTests(unittest.TestCase):
+    def _env(self, **values: str):
+        defaults = {
+            "ASSISTANT_PROVIDER": "cloud",
+            "ULTRON_PRIVACY_MODE": "cloud_free_first",
+            "ULTRON_MAX_SPEND": "0",
+            "ULTRON_ALLOW_LOCAL_FALLBACK": "false",
+            "ULTRON_PROVIDER_ORDER": "openrouter,gemini,groq,cloud,ollama",
+        }
+        defaults.update(values)
+        return patch.dict(os.environ, defaults, clear=True)
+
+    def test_paid_or_unverified_model_is_rejected_before_network(self) -> None:
+        with self._env(CLOUD_API_KEY="secret", CLOUD_CHAT_MODEL="paid-model", CLOUD_BASE_URL="https://example.test/v1"):
+            gateway = llm_gateway.LLMGateway()
+            self.assertEqual(gateway.route_candidates(), [])
+
+    def test_openrouter_free_router_is_eligible(self) -> None:
+        with self._env(OPENROUTER_API_KEY="test-key"):
+            gateway = llm_gateway.LLMGateway()
+            routes = gateway.route_candidates()
+            self.assertEqual([(r.provider, r.model) for r in routes], [("openrouter", "openrouter/free")])
+
+    def test_explicit_allowlist_enables_provider_model(self) -> None:
+        with self._env(
+            GROQ_API_KEY="test-key",
+            GROQ_CHAT_MODEL="llama-free-tier",
+            ULTRON_FREE_MODEL_ALLOWLIST="groq:llama-free-tier",
+        ):
+            gateway = llm_gateway.LLMGateway()
+            self.assertEqual(gateway.available_providers(), ["groq"])
+
+    def test_rate_limit_rotates_to_next_free_provider_and_respects_cooldown(self) -> None:
+        with self._env(
+            OPENROUTER_API_KEY="first-key",
+            GEMINI_API_KEY="second-key",
+            GEMINI_CHAT_MODEL="gemini-free-model",
+            ULTRON_FREE_MODEL_ALLOWLIST="gemini:gemini-free-model",
+        ):
+            calls: list[str] = []
+
+            class FakeClient:
+                def __init__(self, api_key: str, **kwargs) -> None:
+                    self.api_key = api_key
+                    self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+                def create(self, **kwargs):
+                    calls.append(self.api_key)
+                    if self.api_key == "first-key":
+                        raise _RateLimited()
+                    return _FakeResponse("rotated")
+
+            with patch.object(llm_gateway, "OpenAI", FakeClient):
+                gateway = llm_gateway.LLMGateway()
+                result = gateway.complete([{"role": "user", "content": "hello"}])
+            self.assertEqual(result["provider"], "gemini")
+            self.assertEqual(result["content"], "rotated")
+            self.assertEqual(calls, ["first-key", "second-key"])
+            self.assertGreaterEqual(gateway._down_until["openrouter"], 0)
+
+    def test_secrets_are_redacted_before_provider_call(self) -> None:
+        with self._env(
+            OPENROUTER_API_KEY="provider-key",
+            ULTRON_PROVIDER_ORDER="openrouter",
+        ):
+            captured = {}
+
+            class FakeClient:
+                def __init__(self, **kwargs) -> None:
+                    self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+                def create(self, **kwargs):
+                    captured["messages"] = kwargs["messages"]
+                    return _FakeResponse()
+
+            with patch.object(llm_gateway, "OpenAI", FakeClient):
+                gateway = llm_gateway.LLMGateway()
+                gateway.complete([{"role": "user", "content": "api_key=do-not-send password:abc123"}])
+            sent = captured["messages"][0]["content"]
+            self.assertNotIn("do-not-send", sent)
+            self.assertNotIn("abc123", sent)
+            self.assertIn("[REDACTED]", sent)
+
+    def test_nonzero_spend_budget_disables_all_routes(self) -> None:
+        with self._env(OPENROUTER_API_KEY="test-key", ULTRON_MAX_SPEND="1"):
+            self.assertEqual(llm_gateway.LLMGateway().route_candidates(), [])
+
+    def test_local_only_blocks_cloud_routes(self) -> None:
+        with self._env(
+            OPENROUTER_API_KEY="test-key",
+            ULTRON_PRIVACY_MODE="local_only",
+            ULTRON_ALLOW_LOCAL_FALLBACK="false",
+        ):
+            self.assertEqual(llm_gateway.LLMGateway().route_candidates(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
