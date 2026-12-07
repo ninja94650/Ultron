@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlparse
 
 try:
     from openai import OpenAI
@@ -134,6 +135,12 @@ class LLMGateway:
         if not key or not model or not self._model_is_free(provider, model):
             return None
         base_url = os.getenv(base_name, default_base).strip() or default_base
+        parsed = urlparse(base_url)
+        loopback_hosts = {"localhost", "127.0.0.1", "::1"}
+        if parsed.scheme != "https" and parsed.hostname not in loopback_hosts:
+            return None
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            return None
         return ProviderRoute(provider=provider, model=model, api_key=key, base_url=base_url)
 
     def remote_allowed(self) -> bool:
