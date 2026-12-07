@@ -76,17 +76,21 @@ class LLMGateway:
         self.last_route: dict[str, str] = {}
         self.privacy_mode = os.getenv("ULTRON_PRIVACY_MODE", "cloud_free_first").strip().lower()
         self.max_spend = os.getenv("ULTRON_MAX_SPEND", "0").strip()
-        if self.max_spend not in ("0", "0.0", ""):
+        try:
+            self.zero_spend = float(self.max_spend or "0") == 0.0
+        except ValueError:
+            self.zero_spend = False
+        if not self.zero_spend:
             log.error("ULTRON_MAX_SPEND must remain 0; paid inference is disabled.")
         self.allow_local_fallback = self._env_bool("ULTRON_ALLOW_LOCAL_FALLBACK", True)
         self.provider_pref = os.getenv("ASSISTANT_PROVIDER", "cloud").strip().lower()
-        self.provider_order = [
+        self.provider_order = list(dict.fromkeys(
             item.strip().lower()
             for item in os.getenv(
                 "ULTRON_PROVIDER_ORDER", "openrouter,gemini,groq,cloud,ollama"
             ).split(",")
             if item.strip()
-        ]
+        ))
         self.free_allowlist = self._parse_allowlist(os.getenv("ULTRON_FREE_MODEL_ALLOWLIST", ""))
 
     @staticmethod
@@ -133,14 +137,14 @@ class LLMGateway:
         return ProviderRoute(provider=provider, model=model, api_key=key, base_url=base_url)
 
     def remote_allowed(self) -> bool:
-        if self.max_spend not in ("0", "0.0", "") or self.privacy_mode == "local_only":
+        if not self.zero_spend or self.privacy_mode == "local_only":
             return False
         if self.privacy_mode == "ask_before_cloud":
             return self._env_bool("ULTRON_CLOUD_CONSENT", False)
         return self.privacy_mode == "cloud_free_first"
 
     def is_model_free(self, provider: str, model: str) -> bool:
-        return self._model_is_free(provider, model) and self.max_spend in ("0", "0.0", "")
+        return self._model_is_free(provider, model) and self.zero_spend
 
     def _configured_routes(
         self, task: str = "", needs_vision: bool = False, route_mode: str = "default"
@@ -149,7 +153,7 @@ class LLMGateway:
             return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
         if route_mode not in ("default", "cloud_only", "local_only"):
             return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
-        if self.max_spend not in ("0", "0.0", ""):
+        if not self.zero_spend:
             return []
         if self.privacy_mode not in ("cloud_free_first", "ask_before_cloud"):
             log.warning("Unknown ULTRON_PRIVACY_MODE; refusing remote model routing.")
@@ -256,6 +260,7 @@ class LLMGateway:
         return {
             "privacy_mode": self.privacy_mode,
             "max_spend": 0,
+            "zero_spend_guard_active": self.zero_spend,
             "providers": [
                 {
                     "provider": name,
