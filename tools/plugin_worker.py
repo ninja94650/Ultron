@@ -7,6 +7,11 @@ from __future__ import annotations
 
 import json
 import sys
+
+try:
+    import resource
+except ImportError:  # Windows has no resource module; Wasmtime limits and parent timeout still apply.
+    resource = None
 from pathlib import Path
 
 
@@ -17,6 +22,10 @@ def main() -> int:
     fuel_limit = int(sys.argv[5])
     memory_limit = 64 * 1024 * 1024
     try:
+        if resource is not None:
+            resource.setrlimit(resource.RLIMIT_FSIZE, (32 * 1024, 32 * 1024))
+            resource.setrlimit(resource.RLIMIT_CPU, (10, 11))
+
         import wasmtime
 
         config = wasmtime.Config()
