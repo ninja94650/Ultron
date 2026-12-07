@@ -175,9 +175,20 @@ session before relying on it.
 
 ## Unified hybrid model gateway (free-tier first)
 
-ULTRON routes assistant chat, mission-agent completions and screen vision through `core/llm_gateway.py`. Screenshot analysis defaults to Ollama; cloud vision requires an explicit `VISION_PROVIDER=auto` or `cloud` choice. Configure provider credentials once in your local `.env`; provider adapters share one completion interface.
+ULTRON routes assistant chat, mission-agent completions and screen vision through `core/llm_gateway.py`. Screenshot analysis defaults to Ollama; cloud vision requires an explicit `VISION_PROVIDER=auto` or `cloud` choice. Configure provider credentials once in Windows Credential Manager (recommended) or local `.env`; provider adapters share one completion interface.
 
 ### Provider setup
+
+On Windows, install dependencies and save keys securely without putting them in `.env`:
+
+```powershell
+python -m core.secret_store set OPENROUTER_API_KEY
+python -m core.secret_store set GEMINI_API_KEY
+python -m core.secret_store set GROQ_API_KEY
+python -m core.secret_store list
+```
+
+ULTRON reads the OS credential manager automatically. Environment variables override keyring values for development. If no secure OS keyring backend is available, the credential command refuses to write the key rather than saving it in plaintext.
 
 - **OpenRouter:** set `OPENROUTER_API_KEY`. The default `OPENROUTER_MODEL=openrouter/free` asks OpenRouter to select from its free-model pool.
 - **Gemini:** set `GEMINI_API_KEY`, `GEMINI_CHAT_MODEL`, and add the exact verified-free model as `gemini:MODEL_ID` to `ULTRON_FREE_MODEL_ALLOWLIST`.
