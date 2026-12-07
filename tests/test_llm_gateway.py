@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import os
 import unittest
 import time
@@ -9,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from core import llm_gateway
+from core.chat_llm import ChatLLM
 
 
 class _FakeResponse:
@@ -121,6 +123,49 @@ class LLMGatewayTests(unittest.TestCase):
             routes = llm_gateway.LLMGateway().route_candidates()
             self.assertTrue(routes)
             self.assertTrue(all(route.local for route in routes))
+
+
+    def test_cloud_only_route_never_appends_local_fallback(self) -> None:
+        with self._env(OPENROUTER_API_KEY="test-key", ULTRON_ALLOW_LOCAL_FALLBACK="true"):
+            gateway = llm_gateway.LLMGateway()
+            routes = gateway.route_candidates(route_mode="cloud_only")
+            self.assertTrue(routes)
+            self.assertTrue(all(not route.local for route in routes))
+
+    def test_local_vision_payload_is_converted_to_ollama_image_bytes(self) -> None:
+        image_bytes = b"small-test-image"
+        encoded = base64.b64encode(image_bytes).decode("ascii")
+        messages = [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "describe this"},
+                {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}},
+            ],
+        }]
+        converted = llm_gateway.LLMGateway._ollama_messages(messages)
+        self.assertEqual(converted[0]["content"], "describe this")
+        self.assertEqual(converted[0]["images"], [image_bytes])
+
+    def test_chat_llm_uses_the_shared_gateway(self) -> None:
+        client = ChatLLM()
+        client.gateway = SimpleNamespace(
+            complete=lambda messages, **kwargs: {
+                "content": "gateway response", "provider": "openrouter",
+                "model": "openrouter/free", "local": False,
+            }
+        )
+        answer = client.chat([{"role": "user", "content": "brainstorm a design"}], json_mode=False)
+        self.assertEqual(answer, "gateway response")
+        self.assertEqual(client.last_route["provider"], "openrouter")
+
+    def test_ask_before_cloud_fails_closed_without_consent(self) -> None:
+        with self._env(
+            OPENROUTER_API_KEY="test-key",
+            ULTRON_PRIVACY_MODE="ask_before_cloud",
+            ULTRON_ALLOW_LOCAL_FALLBACK="false",
+        ):
+            gateway = llm_gateway.LLMGateway()
+            self.assertEqual(gateway.route_candidates(route_mode="cloud_only"), [])
 
 
 if __name__ == "__main__":
