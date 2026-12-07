@@ -6,6 +6,7 @@ No directories are preopened and only WASI Preview 1 imports are linked.
 from __future__ import annotations
 
 import errno
+import json
 import os
 import sys
 from pathlib import Path
@@ -27,6 +28,12 @@ def main() -> int:
     stdout_buffer = bytearray()
     stderr_buffer = bytearray()
     try:
+        input_bytes = input_path.read_bytes()
+        if len(input_bytes) > 16 * 1024:
+            raise ValueError("Plugin input exceeds 16 KB.")
+        input_text = input_bytes.decode("utf-8")
+        if not isinstance(json.loads(input_text), dict):
+            raise ValueError("Plugin input must be a JSON object.")
         if resource is not None:
             resource.setrlimit(resource.RLIMIT_FSIZE, (32 * 1024, 32 * 1024))
             resource.setrlimit(resource.RLIMIT_CPU, (10, 11))
@@ -48,7 +55,7 @@ def main() -> int:
         )
         wasi = wasmtime.WasiConfig()
         wasi.argv = ["ultron-plugin"]
-        wasi.stdin_file = str(input_path)
+        wasi.argv = ["ultron-plugin", input_text]
         def capture_stdout(chunk: bytes) -> int:
             if len(stdout_buffer) + len(chunk) > 16 * 1024:
                 return -errno.EFBIG
