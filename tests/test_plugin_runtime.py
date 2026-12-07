@@ -134,7 +134,8 @@ class PluginRuntimeTests(unittest.TestCase):
     def test_run_uses_disposable_worker_and_json_io(self):
         self.write_wasm_manifest()
         self.runtime.grant("demo-plugin", ["compute"])
-        def fake_run(command, _cwd, _env):
+        def fake_run(command, cwd, _env):
+            assert Path(cwd).is_dir()
             Path(command[5]).write_text('{"answer":42}', encoding="utf-8")
             return SimpleNamespace(returncode=0)
         with (
@@ -147,7 +148,7 @@ class PluginRuntimeTests(unittest.TestCase):
         self.assertEqual(result["sandbox"], "wasi-no-preopens-no-network")
         command = run.call_args.args[0]
         self.assertEqual(command[1], "-I")
-        self.assertTrue(Path(run.call_args.args[1]).is_dir())
+        self.assertTrue(Path(run.call_args.args[1]).name.startswith("ultron-plugin-"))
         self.assertNotIn("PYTHONPATH", run.call_args.args[2])
 
     def test_plugin_cannot_request_unsupported_shell_permission(self):
