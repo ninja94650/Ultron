@@ -18,6 +18,7 @@ import numpy as np
 
 from core.persona import ULTRON_JARVIS_PERSONA, honorific
 from core.llm_gateway import LLMGateway
+from core.secret_store import get_secret
 
 
 @dataclass
@@ -41,7 +42,7 @@ class LiveVoiceSession:
         on_text: Callable[[str, str], None] | None = None,
         on_status: Callable[[str], None] | None = None,
     ) -> None:
-        self.api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        self.api_key = get_secret("GEMINI_API_KEY") or get_secret("GOOGLE_API_KEY")
         self.model = os.getenv("GEMINI_LIVE_MODEL", "").strip()
         self.voice = os.getenv("GEMINI_LIVE_VOICE", "Kore").strip() or "Kore"
         self._on_text = on_text
