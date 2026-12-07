@@ -8,6 +8,7 @@ user-maintained ULTRON_FREE_MODEL_ALLOWLIST.
 
 from __future__ import annotations
 
+import base64
 import email.utils
 import logging
 import os
@@ -132,11 +133,25 @@ class LLMGateway:
         base_url = os.getenv(base_name, default_base).strip() or default_base
         return ProviderRoute(provider=provider, model=model, api_key=key, base_url=base_url)
 
-    def _configured_routes(self, task: str = "", needs_vision: bool = False) -> list[ProviderRoute]:
+    def remote_allowed(self) -> bool:
+        if self.max_spend not in ("0", "0.0", "") or self.privacy_mode == "local_only":
+            return False
+        if self.privacy_mode == "ask_before_cloud":
+            return self._env_bool("ULTRON_CLOUD_CONSENT", False)
+        return self.privacy_mode == "cloud_free_first"
+
+    def is_model_free(self, provider: str, model: str) -> bool:
+        return self._model_is_free(provider, model) and self.max_spend in ("0", "0.0", "")
+
+    def _configured_routes(
+        self, task: str = "", needs_vision: bool = False, route_mode: str = "default"
+    ) -> list[ProviderRoute]:
+        if route_mode == "local_only" or self.privacy_mode == "local_only":
+            return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
+        if route_mode not in ("default", "cloud_only", "local_only"):
+            return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
         if self.max_spend not in ("0", "0.0", ""):
             return []
-        if self.privacy_mode == "local_only":
-            return self._not_cooled(self._local_routes(needs_vision=needs_vision))
         if self.privacy_mode not in ("cloud_free_first", "ask_before_cloud"):
             log.warning("Unknown ULTRON_PRIVACY_MODE; refusing remote model routing.")
             return self._not_cooled(self._local_routes(needs_vision=needs_vision))
@@ -174,11 +189,11 @@ class LLMGateway:
             if route is not None:
                 routes.append(route)
         if self.provider_pref == "ollama":
-            return self._not_cooled(self._local_routes(needs_vision=needs_vision))
+            return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
         if self.provider_pref not in ("auto", "cloud", ""):
             # Unknown provider preference must not silently select a remote route.
-            return self._not_cooled(self._local_routes(needs_vision=needs_vision))
-        if self.allow_local_fallback:
+            return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
+        if route_mode != "cloud_only" and self.allow_local_fallback:
             routes.extend(self._local_routes(task=task, needs_vision=needs_vision))
         return self._not_cooled(routes)
 
@@ -226,9 +241,11 @@ class LLMGateway:
         with self._lock:
             return [route for route in routes if self._down_until.get(route.provider, 0.0) <= now]
 
-    def route_candidates(self, task: str = "", needs_vision: bool = False) -> list[ProviderRoute]:
+    def route_candidates(
+        self, task: str = "", needs_vision: bool = False, route_mode: str = "default"
+    ) -> list[ProviderRoute]:
         """Return eligible routes without exposing credentials."""
-        return self._configured_routes(task, needs_vision)
+        return self._configured_routes(task, needs_vision, route_mode)
 
     def available_providers(self) -> list[str]:
         return [route.provider for route in self.route_candidates()]
@@ -294,6 +311,37 @@ class LLMGateway:
         with self._lock:
             self._down_until[provider] = time.monotonic() + max(1.0, delay)
 
+    @staticmethod
+    def _ollama_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        converted: list[dict[str, Any]] = []
+        for message in messages:
+            content = message.get("content", "")
+            if not isinstance(content, list):
+                converted.append(dict(message))
+                continue
+            text_parts: list[str] = []
+            images: list[bytes] = []
+            for part in content:
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") == "text":
+                    text_parts.append(str(part.get("text", "")))
+                elif part.get("type") == "image_url":
+                    image = part.get("image_url", {})
+                    url = image.get("url", "") if isinstance(image, dict) else ""
+                    if not isinstance(url, str) or not url.startswith("data:") or "," not in url:
+                        raise GatewayUnavailable("Local vision requires an inline data-URL image.")
+                    try:
+                        images.append(base64.b64decode(url.split(",", 1)[1], validate=True))
+                    except (ValueError, TypeError):
+                        raise GatewayUnavailable("Local vision received an invalid image payload.") from None
+            converted.append({
+                "role": message.get("role", "user"),
+                "content": "\n".join(text_parts),
+                **({"images": images} if images else {}),
+            })
+        return converted
+
     def _call(self, route: ProviderRoute, messages: list[dict[str, Any]], json_mode: bool, temperature: float) -> str:
         if route.local:
             if OllamaClient is None:
@@ -302,7 +350,7 @@ class LLMGateway:
             kwargs: dict[str, Any] = {"options": {"temperature": temperature}}
             if json_mode:
                 kwargs["format"] = "json"
-            response = client.chat(model=route.model, messages=messages, **kwargs)
+            response = client.chat(model=route.model, messages=self._ollama_messages(messages), **kwargs)
             return (getattr(response.message, "content", "") or "").strip()
         if OpenAI is None:
             raise GatewayUnavailable("Install the OpenAI-compatible provider client: pip install openai")
@@ -324,9 +372,10 @@ class LLMGateway:
         temperature: float = 0.2,
         preferred_provider: str | None = None,
         needs_vision: bool = False,
+        route_mode: str = "default",
     ) -> dict[str, Any]:
         """Complete once per eligible provider; never select a paid/unverified cloud model."""
-        routes = self.route_candidates(task, needs_vision)
+        routes = self.route_candidates(task, needs_vision, route_mode)
         if preferred_provider:
             routes.sort(key=lambda route: 0 if route.provider == preferred_provider else 1)
         if not routes:
