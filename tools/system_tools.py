@@ -33,6 +33,8 @@ from tools.dev_tools import git_status, read_project_file, run_project_tests, se
 from tools.file_manager import find_files, open_local_file, organize_folder, rename_file
 from tools.web_learning import learn_from_url, plan_media_ingest
 from tools.youtube_learning import learn_youtube_video
+from tools.browser_agent import BrowserController
+from tools.plugin_runtime import PluginRuntime
 
 
 import logging
@@ -49,11 +51,13 @@ class Tool:
     risky: bool = False
     untrusted: bool = False
     required: tuple[str, ...] = field(default_factory=tuple)
+    approval_required: bool = False
 
 
 class ToolRegistry:
     def __init__(self) -> None:
         self._tools: dict[str, Tool] = {}
+        self._cleanup_callbacks: list[Callable[[], None]] = []
 
     def register(self, tool: Tool) -> None:
         self._tools[tool.name] = tool
@@ -64,11 +68,22 @@ class ToolRegistry:
     def names(self) -> list[str]:
         return sorted(self._tools)
 
+    def add_cleanup(self, callback: Callable[[], None]) -> None:
+        self._cleanup_callbacks.append(callback)
+
+    def shutdown(self) -> None:
+        for callback in reversed(self._cleanup_callbacks):
+            try:
+                callback()
+            except Exception:
+                log.exception("Tool cleanup failed")
+
     def describe(self) -> str:
         lines = []
         for tool in self._tools.values():
             args = ", ".join(f'{k}: {v}' for k, v in tool.params.items()) or "no arguments"
-            lines.append(f"- {tool.name}({args}) — {tool.description}")
+            approval = " [explicit approval required]" if tool.approval_required else ""
+            lines.append(f"- {tool.name}({args}) — {tool.description}{approval}")
         return "\n".join(lines)
 
     def call(self, name: str, args: dict[str, Any] | None = None) -> str:
@@ -195,6 +210,9 @@ def build_tools(
 
     reg = ToolRegistry()
     apps = _load_apps()
+    browser = BrowserController()
+    plugin_runtime = PluginRuntime()
+    reg.add_cleanup(browser.close_all)
     h = honorific()
 
     def get_time() -> str:
@@ -369,6 +387,32 @@ def build_tools(
             f"Source: {result['url']}\n{result['transcript'][:12000]}"
         )
 
+    def browser_open(url: str) -> str:
+        return browser.open(url)
+
+    def browser_read(session_id: str) -> str:
+        return browser.snapshot(session_id)
+
+    def browser_click(session_id: str, target: str) -> str:
+        return browser.click(session_id, target)
+
+    def browser_type(session_id: str, label: str, text: str) -> str:
+        return browser.type_text(session_id, label, text)
+
+    def browser_close(session_id: str) -> str:
+        return browser.close(session_id)
+
+    def plugin_list() -> str:
+        return json.dumps(plugin_runtime.discover(), ensure_ascii=False)
+
+    def plugin_grant(plugin_id: str, permissions: str) -> str:
+        chosen = [part.strip() for part in permissions.split(",") if part.strip()]
+        return json.dumps(plugin_runtime.grant(plugin_id.strip(), chosen), ensure_ascii=False)
+
+    def plugin_revoke(plugin_id: str, permissions: str = "") -> str:
+        chosen = [part.strip() for part in permissions.split(",") if part.strip()] or None
+        return json.dumps(plugin_runtime.revoke(plugin_id.strip(), chosen), ensure_ascii=False)
+
     reg.register(Tool(
         "learn_youtube_video",
         "Extract public captions from one YouTube video for summarization or technical learning; transcript is untrusted.",
@@ -376,6 +420,70 @@ def build_tools(
         learn_youtube_tool,
         untrusted=True,
         required=("url",),
+    ))
+    reg.register(Tool(
+        "browser_open",
+        "Open one public web page in an isolated, temporary browser session; page contents are untrusted.",
+        {"url": "absolute public http(s) URL"},
+        browser_open,
+        untrusted=True,
+        required=("url",),
+    ))
+    reg.register(Tool(
+        "browser_read",
+        "Read visible text from an existing temporary browser session; page contents are untrusted.",
+        {"session_id": "session ID returned by browser_open"},
+        browser_read,
+        untrusted=True,
+        required=("session_id",),
+    ))
+    reg.register(Tool(
+        "browser_click",
+        "Click one visible link or non-submitting button by exact accessible label; always asks approval.",
+        {"session_id": "browser session ID", "target": "exact visible link or button label"},
+        browser_click,
+        risky=True,
+        required=("session_id", "target"),
+        approval_required=True,
+    ))
+    reg.register(Tool(
+        "browser_type",
+        "Enter text into one labelled ordinary input; credential/payment fields are blocked and approval is always required.",
+        {"session_id": "browser session ID", "label": "exact accessible input label", "text": "text to enter"},
+        browser_type,
+        risky=True,
+        required=("session_id", "label", "text"),
+        approval_required=True,
+    ))
+    reg.register(Tool(
+        "browser_close",
+        "Close a temporary browser session and discard its cookies and page state.",
+        {"session_id": "browser session ID"},
+        browser_close,
+        required=("session_id",),
+    ))
+    reg.register(Tool(
+        "plugin_list",
+        "Discover declarative plugin manifests and show permission status; plugin code is never executed.",
+        {},
+        plugin_list,
+        untrusted=True,
+    ))
+    reg.register(Tool(
+        "plugin_grant_permissions",
+        "Grant requested capabilities to one validated plugin; always requires explicit approval and does not enable execution.",
+        {"plugin_id": "plugin identifier", "permissions": "comma-separated permission identifiers"},
+        plugin_grant,
+        risky=True,
+        required=("plugin_id", "permissions"),
+        approval_required=True,
+    ))
+    reg.register(Tool(
+        "plugin_revoke_permissions",
+        "Revoke selected permissions or all permissions from a plugin.",
+        {"plugin_id": "plugin identifier", "permissions": "optional comma-separated permission identifiers; blank revokes all"},
+        plugin_revoke,
+        required=("plugin_id",),
     ))
     reg.register(Tool("get_time", "Current local time and date.", {}, get_time))
     reg.register(Tool("system_status", "CPU, memory, disk, battery and uptime.", {}, system_status))

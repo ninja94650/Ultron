@@ -511,6 +511,7 @@ def main(argv: list[str] | None = None) -> None:
         if app.holo_server is not None:
             app.holo_server.stop()
             app.holo_server = None
+        tools.shutdown()
         stop_live_voice()
         clap_listener.stop()
         scheduler.stop()

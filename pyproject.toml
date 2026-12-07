@@ -15,7 +15,7 @@ ultron = "main:main"
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
-optional-dependencies = { voice = { file = ["requirements-voice.txt"] }, live = { file = ["requirements-live.txt"] }, media = { file = ["requirements-media.txt"] }, dev = { file = ["requirements-dev.txt"] } }
+optional-dependencies = { voice = { file = ["requirements-voice.txt"] }, live = { file = ["requirements-live.txt"] }, media = { file = ["requirements-media.txt"] }, browser = { file = ["requirements-browser.txt"] }, dev = { file = ["requirements-dev.txt"] } }
 
 [tool.setuptools]
 py-modules = ["main"]
