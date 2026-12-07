@@ -85,7 +85,8 @@ class PluginRuntime:
             raise ValueError("plugin_id must be a lowercase identifier (2–48 characters).")
         if plugin_id != folder.name:
             raise ValueError("plugin_id must match its containing directory name.")
-        if type(data.get("schema_version")) is not int or data.get("schema_version") != 1:
+        schema_version = data.get("schema_version")
+        if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
             raise ValueError("Only integer plugin manifest schema_version 1 is supported.")
         for field in ("name", "version", "description"):
             value = data.get(field)
