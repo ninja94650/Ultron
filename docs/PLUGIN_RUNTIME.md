@@ -30,7 +30,7 @@ This is a process boundary plus Wasmtime's WebAssembly/WASI capability sandbox. 
 
 ## Capabilities
 
-Only `compute` is currently executable. The older declared permissions (`browser.read`, `workspace.read`, and similar) remain metadata/grant records and do not expose those host resources to a plugin. No host RPC bridge exists yet. A plugin requesting any capability beyond `compute` is not executable.
+Only `compute` is currently executable. The older declared permissions (`browser.read`, `workspace.read`, and similar) are recognized for manifest compatibility, but cannot currently be granted or used; they do not expose host resources to a plugin. No host RPC bridge exists yet. A plugin requesting any capability beyond `compute` is not executable.
 
 ## Explicit enablement
 
