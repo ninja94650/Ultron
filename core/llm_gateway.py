@@ -132,7 +132,11 @@ class LLMGateway:
         self, provider: str, key_names: tuple[str, ...], base_name: str,
         default_base: str, model_names: tuple[str, ...], default_model: str = "",
     ) -> ProviderRoute | None:
-        key = next((get_secret(name) for name in key_names if get_secret(name)), "")
+        key = ""
+        for key_name in key_names:
+            key = get_secret(key_name)
+            if key:
+                break
         model = default_model or self._first_env(*model_names)
         if not key or not model or not self._model_is_free(provider, model):
             return None
