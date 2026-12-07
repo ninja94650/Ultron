@@ -14,7 +14,6 @@ Upgrades over v1
 
 from __future__ import annotations
 
-import base64
 import io
 import os
 import threading
@@ -31,15 +30,7 @@ try:
 except ImportError:
     mss = None  # type: ignore[assignment]
 
-try:
-    from ollama import Client as OllamaClient
-except ImportError:
-    OllamaClient = None  # type: ignore[assignment]
-
-try:
-    from openai import OpenAI
-except ImportError:
-    OpenAI = None  # type: ignore[assignment]
+from core.llm_gateway import GatewayError, LLMGateway
 
 import logging
 
@@ -132,76 +123,59 @@ def _result(provider: str, analysis: str, save_path: Path | None, started: float
     }
 
 
-def _analyze_cloud(prompt: str, png_bytes: bytes) -> tuple[str, str]:
-    cloud_key = os.getenv("CLOUD_API_KEY", "").strip()
-    if OpenAI is None or not cloud_key:
-        raise RuntimeError("cloud vision not configured")
-    cloud_url = os.getenv("CLOUD_BASE_URL", "https://api.openai.com/v1").strip()
-    model = os.getenv("CLOUD_VISION_MODEL", "gpt-4o").strip()
-    b64_image = base64.b64encode(png_bytes).decode("ascii")
-    client = OpenAI(api_key=cloud_key, base_url=cloud_url, timeout=float(os.getenv("VISION_TIMEOUT_SEC", "90")))
-    resp = client.chat.completions.create(
-        model=model,
-        messages=[
-            {"role": "system", "content": ULTRON_JARVIS_PERSONA},
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64_image}"}},
-                ],
-            },
-        ],
-        temperature=0.2,
-    )
-    return f"cloud:{model}", resp.choices[0].message.content or ""
-
-
-def _analyze_ollama(prompt: str, png_bytes: bytes) -> tuple[str, str]:
-    if OllamaClient is None:
-        raise RuntimeError("the 'ollama' package is not installed")
-    host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-    model = os.getenv("OLLAMA_VISION_MODEL", "qwen2.5vl:7b")
-    client = OllamaClient(host=host, timeout=float(os.getenv("VISION_TIMEOUT_SEC", "120")))
-    resp = client.chat(
-        model=model,
-        messages=[
-            {"role": "system", "content": ULTRON_JARVIS_PERSONA},
-            {"role": "user", "content": prompt, "images": [png_bytes]},
-        ],
-    )
-    return f"ollama:{model}", resp.message.content or ""
-
-
-def analyze_png_bytes(question: str, png_bytes: bytes, mode: str = "general", allow_cloud: bool | None = None) -> dict[str, Any]:
-    """Analyse an already-captured PNG so an action can be verified against that exact frame."""
+def analyze_png_bytes(
+    question: str,
+    png_bytes: bytes,
+    mode: str = "general",
+    allow_cloud: bool | None = None,
+) -> dict[str, Any]:
+    """Analyse a captured PNG through the unified, free-only model gateway."""
     started = time.monotonic()
     if not png_bytes or len(png_bytes) > 20 * 1024 * 1024:
         return _result("error", "Screen vision failed: screenshot is empty or exceeds 20 MB.", None, started)
+
     mode = mode if mode in _MODE_INSTRUCTIONS else "general"
     prompt = _build_prompt(question, mode)
-    pref = os.getenv("VISION_PROVIDER", "auto").strip().lower()
-    cloud_ready = OpenAI is not None and bool(os.getenv("CLOUD_API_KEY", "").strip())
-    if allow_cloud is False:
-        order = [("ollama", _analyze_ollama)]
-    elif pref == "ollama":
-        order = [("ollama", _analyze_ollama)]
-    elif pref == "cloud":
-        order = [("cloud", _analyze_cloud)] if allow_cloud is not False else [("ollama", _analyze_ollama)]
+    preference = os.getenv("VISION_PROVIDER", "auto").strip().lower()
+    if allow_cloud is False or preference == "ollama":
+        route_mode = "local_only"
+    elif preference == "cloud":
+        route_mode = "cloud_only"
     else:
-        order = [("cloud", _analyze_cloud), ("ollama", _analyze_ollama)] if cloud_ready else [("ollama", _analyze_ollama)]
+        route_mode = "default"
 
-    errors: list[str] = []
-    for name, fn in order:
-        try:
-            provider, text = fn(prompt, png_bytes)
-            if text.strip():
-                return _result(provider, text, None, started)
-            errors.append(f"{name}: empty response")
-        except Exception as exc:
-            errors.append(f"{name}: {exc}")
-            log.warning("[ScreenVision] %s vision failed (%s).", name, exc)
-    return _result("error", f"Screen vision failed: {'; '.join(errors)}", None, started)
+    encoded = base64.b64encode(png_bytes).decode("ascii")
+    messages = [
+        {"role": "system", "content": ULTRON_JARVIS_PERSONA},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt},
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:image/png;base64,{encoded}"},
+                },
+            ],
+        },
+    ]
+    try:
+        timeout = float(os.getenv("VISION_TIMEOUT_SEC", "90"))
+        result = LLMGateway(timeout=timeout).complete(
+            messages,
+            task=prompt,
+            temperature=0.2,
+            needs_vision=True,
+            route_mode=route_mode,
+        )
+        analysis = str(result.get("content", "")).strip()
+        if not analysis:
+            raise GatewayError("The selected vision model returned an empty response.")
+        provider = f"{result.get('provider', 'unknown')}:{result.get('model', 'unknown')}"
+        return _result(provider, analysis, None, started)
+    except GatewayError as exc:
+        return _result("error", f"Screen vision failed: {exc}", None, started)
+    except (TypeError, ValueError):
+        return _result("error", "Screen vision failed: invalid vision timeout configuration.", None, started)
 
 
 def analyze_screen(
