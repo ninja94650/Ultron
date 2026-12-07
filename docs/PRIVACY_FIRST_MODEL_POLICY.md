@@ -29,7 +29,7 @@ No chat, agent, coding, research, vision, speech, embedding or tool-planning fea
 
 ## Provider and credential policy
 
-Candidate adapters: OpenRouter, Google Gemini and Groq. No Ollama or other local inference backend is supported. Availability, terms, supported models and free quotas must be re-verified before enabling.
+Candidate adapters: OpenRouter, Google Gemini and Groq. No local inference backend is supported. Availability, terms, supported models and free quotas must be re-verified before enabling.
 
 - Users explicitly enable providers and set priority.
 - Store credentials in OS-protected local credential storage where available. .env is development-only and must be excluded from version control.
