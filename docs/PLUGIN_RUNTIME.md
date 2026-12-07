@@ -18,12 +18,12 @@ The manifest and module digest are combined into the approval fingerprint. Chang
 - The plugin runs in a **fresh child process** using Python isolated mode (`-I`) and a reduced environment.
 - The child loads Wasmtime and instantiates only a WASI command module.
 - No filesystem directories are preopened; no network/socket capability is provided; no custom ULTRON host functions or Python objects are imported (only Wasmtime's restricted WASI interface is linked).
-- The only plugin input/output channels are a bounded JSON request on WASI stdin and stdout. On POSIX, custom callbacks cap stdout at 16 KiB and stderr at 4 KiB while running. On Windows, stdout is file-backed for Wasmtime compatibility, then rejected if larger than 16 KiB; stderr is discarded.
+- The only plugin input/output channels are a bounded JSON request on WASI stdin and stdout. On POSIX, custom callbacks cap stdout at 16 KiB and stderr at 4 KiB while running. On Windows, stdout is file-backed for Wasmtime compatibility and monitored by the parent; the worker is terminated if it grows beyond 16 KiB; stderr is discarded.
 - Store limits: 64 MiB linear-memory budget and bounded tables/instances.
 - Execution fuel: 5,000,000 units.
 - Parent process wall-clock timeout: 12 seconds; timeout terminates the worker.
 - POSIX workers also receive CPU-time and temporary-file-size limits. Windows workers are assigned to a Job Object with a 256 MiB process/job memory cap, a 10-second CPU-time cap, one active process, and kill-on-job-close; if Job Object assignment fails, execution is blocked.
-- Input is limited to 16 KiB; final JSON responses are limited to 16 KiB; modules are limited to 8 MiB. POSIX output streams are capped during execution. Windows stdout is checked after execution; fuel, memory, CPU-time, and wall-clock limits still apply, but a Windows module can temporarily write more than 16 KiB to its private worker temp file before rejection.
+- Input is limited to 16 KiB; final JSON responses are limited to 16 KiB; modules are limited to 8 MiB. POSIX output streams are capped during execution. Windows stdout is monitored during execution and the worker is terminated when the file crosses 16 KiB; a single write may briefly exceed the threshold before the next 20 ms parent check.
 - The worker is disposable; no plugin state or cookies persist between calls.
 
 This is a process boundary plus Wasmtime's WebAssembly/WASI capability sandbox. It is **not** a separate Windows user, Linux UID/container, or kernel security boundary. A Wasmtime/runtime vulnerability could compromise the worker process under the current user's account. Do not run untrusted third-party modules on sensitive machines until an OS account/container/AppContainer layer is added and independently tested.
