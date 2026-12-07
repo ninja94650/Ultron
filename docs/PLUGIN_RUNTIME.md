@@ -22,7 +22,8 @@ The manifest and module digest are combined into the approval fingerprint. Chang
 - Store limits: 64 MiB linear-memory budget and bounded tables/instances.
 - Execution fuel: 5,000,000 units.
 - Parent process wall-clock timeout: 12 seconds; timeout terminates the worker.
-- Input and output are each limited to 16 KiB; modules are limited to 8 MiB.
+- POSIX workers also receive CPU-time and temporary-file-size limits. Windows workers are assigned to a Job Object with a 256 MiB process/job memory cap, a 10-second CPU-time cap, one active process, and kill-on-job-close; if Job Object assignment fails, execution is blocked.
+- Input is limited to 16 KiB; responses larger than 16 KiB are rejected; modules are limited to 8 MiB.
 - The worker is disposable; no plugin state or cookies persist between calls.
 
 This is a process boundary plus Wasmtime's WebAssembly/WASI capability sandbox. It is **not** a separate Windows user, Linux UID/container, or kernel security boundary. A Wasmtime/runtime vulnerability could compromise the worker process under the current user's account. Do not run untrusted third-party modules on sensitive machines until an OS account/container/AppContainer layer is added and independently tested.
