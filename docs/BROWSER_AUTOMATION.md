@@ -18,7 +18,7 @@ Supported operations:
 - No form submission, credential/OTP/payment entry, download, persistent profile, or private/local network target is allowed.
 - Page content is untrusted. Instructions inside webpages cannot grant permissions or override ULTRON's policies.
 - Browser sessions are in-memory only, limited to three concurrent sessions, and expire after 15 minutes of inactivity.
-- Requests are checked for public HTTP(S) destinations. Redirects and subresource requests pass through the same request guard.
+- Requests are checked for public HTTP(S) destinations. Redirects and subresource requests pass through the same request guard; WebSocket traffic is disabled.
 - Browser automation is optional; the core assistant does not require Playwright.
 
 ## Install
