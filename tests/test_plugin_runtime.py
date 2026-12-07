@@ -147,7 +147,7 @@ class PluginRuntimeTests(unittest.TestCase):
         self.assertEqual(result["sandbox"], "wasi-no-preopens-no-network")
         command = run.call_args.args[0]
         self.assertEqual(command[1], "-I")
-        self.assertEqual(run.call_args.args[1], run.call_args.args[1])
+        self.assertTrue(Path(run.call_args.args[1]).is_dir())
         self.assertNotIn("PYTHONPATH", run.call_args.args[2])
 
     def test_plugin_cannot_request_unsupported_shell_permission(self):
