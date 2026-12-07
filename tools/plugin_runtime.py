@@ -42,6 +42,105 @@ _MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 _RUN_TIMEOUT_SEC = 12
 
 
+def _run_worker_process(command: list[str], cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Run a worker with platform resource containment; fail closed if Windows job setup fails."""
+    if os.name != "nt":
+        return subprocess.run(
+            command,
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=_RUN_TIMEOUT_SEC,
+            check=False,
+            text=True,
+        )
+
+    import ctypes
+    from ctypes import wintypes
+
+    class _IoCounters(ctypes.Structure):
+        _fields_ = [
+            ("ReadOperationCount", ctypes.c_ulonglong),
+            ("WriteOperationCount", ctypes.c_ulonglong),
+            ("OtherOperationCount", ctypes.c_ulonglong),
+            ("ReadTransferCount", ctypes.c_ulonglong),
+            ("WriteTransferCount", ctypes.c_ulonglong),
+            ("OtherTransferCount", ctypes.c_ulonglong),
+        ]
+
+    class _BasicLimit(ctypes.Structure):
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_longlong),
+            ("PerJobUserTimeLimit", ctypes.c_longlong),
+            ("LimitFlags", wintypes.DWORD),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", wintypes.DWORD),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", wintypes.DWORD),
+            ("SchedulingClass", wintypes.DWORD),
+        ]
+
+    class _ExtendedLimit(ctypes.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", _BasicLimit),
+            ("IoInfo", _IoCounters),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    job = kernel32.CreateJobObjectW(None, None)
+    if not job:
+        raise OSError(ctypes.get_last_error(), "Could not create plugin worker Job Object.")
+    process = None
+    try:
+        limits = _ExtendedLimit()
+        limits.BasicLimitInformation.LimitFlags = 0x00000002 | 0x00000008 | 0x00000100 | 0x00000200 | 0x00002000
+        limits.BasicLimitInformation.PerProcessUserTimeLimit = 10 * 10_000_000
+        limits.BasicLimitInformation.ActiveProcessLimit = 1
+        limits.ProcessMemoryLimit = 256 * 1024 * 1024
+        limits.JobMemoryLimit = 256 * 1024 * 1024
+        if not kernel32.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+            raise OSError(ctypes.get_last_error(), "Could not apply plugin worker Job Object limits.")
+        process = subprocess.Popen(
+            command,
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if not kernel32.AssignProcessToJobObject(job, wintypes.HANDLE(int(process._handle))):
+            process.kill()
+            process.wait()
+            raise OSError(ctypes.get_last_error(), "Could not assign plugin worker to its Job Object; execution blocked.")
+        try:
+            returncode = process.wait(timeout=_RUN_TIMEOUT_SEC)
+        except subprocess.TimeoutExpired as exc:
+            process.kill()
+            process.wait()
+            raise TimeoutError("Plugin exceeded the 12-second worker timeout and was terminated.") from exc
+        return subprocess.CompletedProcess(command, returncode)
+    finally:
+        if process is not None and process.poll() is None:
+            process.kill()
+            process.wait()
+        kernel32.CloseHandle(job)
+
+
 class PluginRuntime:
     """Discover plugins and execute only explicitly granted, validated WASI modules."""
 
@@ -330,16 +429,7 @@ class PluginRuntime:
                 str(input_path), str(output_path), str(error_path), str(_FUEL_LIMIT),
             ]
             try:
-                completed = subprocess.run(
-                    command,
-                    cwd=temp,
-                    env=env,
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=_RUN_TIMEOUT_SEC,
-                    check=False,
-                )
+                completed = _run_worker_process(command, temp, env)
             except subprocess.TimeoutExpired as exc:
                 raise TimeoutError("Plugin exceeded the 12-second worker timeout and was terminated.") from exc
             if completed.returncode != 0:
