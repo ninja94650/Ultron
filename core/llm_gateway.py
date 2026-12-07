@@ -136,7 +136,7 @@ class LLMGateway:
         if self.max_spend not in ("0", "0.0", ""):
             return []
         if self.privacy_mode == "local_only":
-            return self._local_routes()
+            return self._not_cooled(self._local_routes(needs_vision=needs_vision))
         if self.privacy_mode not in ("cloud_free_first", "ask_before_cloud"):
             log.warning("Unknown ULTRON_PRIVACY_MODE; refusing remote model routing.")
             return self._local_routes()
@@ -199,13 +199,14 @@ class LLMGateway:
         return os.getenv(f"{prefix}_MODEL", "").strip()
 
     def _local_routes(self, needs_vision: bool = False) -> list[ProviderRoute]:
-        if self.provider_pref == "cloud" and not self.allow_local_fallback:
+        if self.privacy_mode != "local_only" and self.provider_pref == "cloud" and not self.allow_local_fallback:
             return []
         if OllamaClient is None:
             return []
         if self.provider_pref not in ("auto", "ollama", "cloud", ""):
             return []
-        model = (self._first_env("OLLAMA_VISION_MODEL") if needs_vision else "")\n        model = model or self._first_env("OLLAMA_CHAT_MODEL", "OLLAMA_FAST_MODEL") or "qwen2.5:7b-instruct"
+        model = (self._first_env("OLLAMA_VISION_MODEL") if needs_vision else "")
+        model = model or self._first_env("OLLAMA_CHAT_MODEL", "OLLAMA_FAST_MODEL") or "qwen2.5:7b-instruct"
         return [ProviderRoute(
             provider="ollama", model=model,
             base_url=os.getenv("OLLAMA_HOST", "http://localhost:11434").strip(),
