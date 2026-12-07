@@ -100,7 +100,7 @@ Install `requirements-media.txt`, then ask ULTRON to learn or summarize a public
 
 ### Sandboxed plugin execution
 
-ULTRON supports optional WASI WebAssembly plugins in disposable child processes. Plugins have no preopened directories or network, and are bounded by memory, fuel, input/output size, and a wall-clock timeout. Only the `compute` capability is executable; broader host capabilities remain disabled. Plugin execution is off by default: set `ULTRON_PLUGINS_ENABLED=true`, grant `compute`, and approve each run. See `docs/PLUGIN_RUNTIME.md`. Build the included JSON echo example with `python scripts/build_example_plugin.py`.
+ULTRON supports optional WASI WebAssembly plugins in disposable child processes. Plugins have no preopened directories or network, and are bounded by memory, fuel, input/output size, and a wall-clock timeout. Only the `compute` capability can be granted and executed; broader host capabilities remain unavailable. Plugin execution is off by default: set `ULTRON_PLUGINS_ENABLED=true`, grant `compute`, and approve each run. See `docs/PLUGIN_RUNTIME.md`. Build the included JSON echo example with `python scripts/build_example_plugin.py`.
 
 ### Closed-loop desktop control
 
