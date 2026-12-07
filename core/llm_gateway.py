@@ -259,7 +259,7 @@ class LLMGateway:
         configured = {route.provider: route for route in routes}
         return {
             "privacy_mode": self.privacy_mode,
-            "max_spend": 0,
+            "max_spend": self.max_spend or "0",
             "zero_spend_guard_active": self.zero_spend,
             "providers": [
                 {
