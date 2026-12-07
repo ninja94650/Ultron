@@ -139,10 +139,10 @@ class LLMGateway:
             return self._not_cooled(self._local_routes(needs_vision=needs_vision))
         if self.privacy_mode not in ("cloud_free_first", "ask_before_cloud"):
             log.warning("Unknown ULTRON_PRIVACY_MODE; refusing remote model routing.")
-            return self._local_routes()
+            return self._not_cooled(self._local_routes(needs_vision=needs_vision))
         if self.privacy_mode == "ask_before_cloud" and not self._env_bool("ULTRON_CLOUD_CONSENT", False):
             # No UI consent callback is wired into this gateway yet: fail closed.
-            return self._local_routes()
+            return self._not_cooled(self._local_routes(needs_vision=needs_vision))
 
         openrouter_model = self._task_model("OPENROUTER", task, needs_vision) or "openrouter/free"
         gemini_model = self._task_model("GEMINI", task, needs_vision)
@@ -174,10 +174,10 @@ class LLMGateway:
             if route is not None:
                 routes.append(route)
         if self.provider_pref == "ollama":
-            return self._local_routes()
+            return self._not_cooled(self._local_routes(needs_vision=needs_vision))
         if self.provider_pref not in ("auto", "cloud", ""):
             # Unknown provider preference must not silently select a remote route.
-            return self._local_routes()
+            return self._not_cooled(self._local_routes(needs_vision=needs_vision))
         if self.allow_local_fallback:
             routes.extend(self._local_routes())
         return self._not_cooled(routes)
