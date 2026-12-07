@@ -112,7 +112,10 @@ class PluginRuntimeTests(unittest.TestCase):
             result = self.runtime.run("demo-plugin", {"question": "life"})
         self.assertEqual(result["result"], {"answer": 42})
         self.assertEqual(result["sandbox"], "wasi-no-preopens-no-network")
-        self.assertEqual(run.call_args.kwargs["stdin"], -3)  # subprocess.DEVNULL
+        command = run.call_args.args[0]
+        self.assertEqual(command[1], "-I")
+        self.assertEqual(run.call_args.kwargs["timeout"], 12)
+        self.assertNotIn("PYTHONPATH", run.call_args.kwargs["env"])
 
     def test_plugin_cannot_request_unsupported_shell_permission(self):
         self.write_manifest(permissions=["shell.exec"])
