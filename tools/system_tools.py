@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from core.config import env_bool
 from core.persona import honorific
 from core.timeparse import humanize_delta, humanize_when, parse_duration, parse_when, split_reminder
 from tools.dev_tools import git_status, read_project_file, run_project_tests, search_code
@@ -425,22 +426,32 @@ def build_tools(
             raise ValueError("input_json must be a JSON object.")
         return json.dumps(plugin_runtime.run(plugin_id.strip(), payload), ensure_ascii=False)
 
+    def require_desktop_enabled() -> None:
+        if not env_bool("ULTRON_DESKTOP_CONTROL_ENABLED", False):
+            raise PermissionError("Desktop control is disabled. Set ULTRON_DESKTOP_CONTROL_ENABLED=true to opt in.")
+
     def desktop_observe(question: str = "") -> str:
+        require_desktop_enabled()
         return desktop.observe(question)
 
     def desktop_click(observation_id: str, x: int, y: int, expected_result: str) -> str:
+        require_desktop_enabled()
         return desktop.click(observation_id, x, y, expected_result)
 
     def desktop_type(observation_id: str, text: str, expected_focus: str, expected_result: str) -> str:
+        require_desktop_enabled()
         return desktop.type_text(observation_id, text, expected_focus, expected_result)
 
     def desktop_hotkey(observation_id: str, combo: str, expected_result: str) -> str:
+        require_desktop_enabled()
         return desktop.hotkey(observation_id, combo, expected_result)
 
     def desktop_scroll(observation_id: str, x: int, y: int, amount: int, expected_result: str) -> str:
+        require_desktop_enabled()
         return desktop.scroll(observation_id, x, y, amount, expected_result)
 
     def desktop_recover(question: str = "") -> str:
+        require_desktop_enabled()
         return desktop.recover(question)
 
     reg.register(Tool(
