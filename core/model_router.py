@@ -99,9 +99,9 @@ class ModelRouter:
         if needs_vision or needs_coding or needs_security:
             return IntelligenceLevel.SPECIALIST
         lower = task.lower()
-        if any(k in lower for k in ("architect", "plan", "debug", "root cause", "design", "refactor", "security")):
+        if any(k in lower for k in ("architect", "plan", "debug", "root cause", "design", "refactor", "security", "brainstorm", "research", "analyze", "compare")):
             return IntelligenceLevel.REASONING
-        if any(k in lower for k in ("code", "implement", "ocr", "screenshot", "vision", "audit")):
+        if any(k in lower for k in ("code", "implement", "program", "ocr", "screenshot", "vision", "audit")):
             return IntelligenceLevel.SPECIALIST
         return IntelligenceLevel.LIGHTWEIGHT
 
@@ -249,6 +249,6 @@ class ModelRouter:
             "latency_ms": round(float(result.get("latency_ms", elapsed_ms)), 2),
         })
         self.resources.record_latency(f"inference:{provider}", elapsed_ms)
-        if use_cache and cache_key:
+        if use_cache and cache_key and provider == decision.provider:
             self.resources.cache.set(cache_key, result)
         return result
