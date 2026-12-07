@@ -102,6 +102,35 @@ class PluginRuntimeTests(unittest.TestCase):
         self.assertEqual(status["granted_permissions"], [])
         self.assertEqual(status["execution"], "permission_required")
 
+    def test_real_wasi_module_runs_without_host_filesystem_or_network(self):
+        try:
+            import wasmtime
+        except ImportError:
+            self.skipTest("Install the optional plugins extra to run WASI integration tests.")
+        wat = r"""
+        (module
+          (import "wasi_snapshot_preview1" "fd_write"
+            (func $fd_write (param i32 i32 i32 i32) (result i32)))
+          (memory (export "memory") 1)
+          (data (i32.const 0) "{\\"ok\\":true}")
+          (func (export "_start")
+            (i32.store (i32.const 16) (i32.const 0))
+            (i32.store (i32.const 20) (i32.const 11))
+            (i32.store (i32.const 24) (i32.const 0))
+            (drop (call $fd_write (i32.const 1) (i32.const 16) (i32.const 1) (i32.const 24)))
+          )
+        )
+        """
+        module = wasmtime.wat2wasm(wat)
+        digest = hashlib.sha256(module).hexdigest()
+        folder = self.write_manifest(permissions=["compute"], module="plugin.wasm", module_sha256=digest)
+        (folder / "plugin.wasm").write_bytes(module)
+        with patch.dict("os.environ", {"ULTRON_PLUGINS_ENABLED": "true"}):
+            self.runtime.grant("demo-plugin", ["compute"])
+            result = self.runtime.run("demo-plugin", {"task": "test"})
+        self.assertEqual(result["result"], {"ok": True})
+        self.assertEqual(result["sandbox"], "wasi-no-preopens-no-network")
+
     def test_run_uses_disposable_worker_and_json_io(self):
         self.write_wasm_manifest()
         self.runtime.grant("demo-plugin", ["compute"])
