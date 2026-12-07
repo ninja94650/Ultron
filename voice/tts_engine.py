@@ -231,9 +231,9 @@ class UltronVoiceEngine:
                 return n
 
     def _use_cloud(self) -> bool:
-        if self.provider == "local" or self._client is None or sd is None:
-            return False
-        return time.monotonic() >= self._cloud_disabled_until
+        # Cloud TTS has no verified free-only adapter in this release. Keep speech local
+        # so the zero-spend guarantee cannot be bypassed by the voice subsystem.
+        return False
 
     def _synthesize_cloud(self, text: str) -> tuple[np.ndarray, int] | None:
         assert self._client is not None

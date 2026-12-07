@@ -120,20 +120,29 @@ class VisionTests(unittest.TestCase):
         fresh = self.sv.analyze_screen("c")["analysis"]
         self.assertEqual(first, again); self.assertNotEqual(first, fresh); self.assertEqual(self.captures, 2)
     def test_cloud_failure_falls_back_to_local_and_total_failure_reports_error(self):
-        os.environ["CLOUD_API_KEY"] = "k"; self.sv.OpenAI = object
+        os.environ["CLOUD_API_KEY"] = "k"; os.environ["VISION_PROVIDER"] = "auto"; self.sv.OpenAI = object
         def bad_cloud(p, b): raise RuntimeError("quota")
         self.sv._analyze_cloud = bad_cloud; self.sv._analyze_ollama = lambda p, b: ("ollama:x", "local worked")
         self.assertEqual(self.sv.analyze_screen("q")["provider"], "ollama:x")
         def bad_local(p, b): raise RuntimeError("offline")
         self.sv._analyze_ollama = bad_local
         r = self.sv.analyze_screen("q"); self.assertEqual(r["provider"], "error"); self.assertIn("quota", r["analysis"]); self.assertIn("offline", r["analysis"])
-        os.environ.pop("CLOUD_API_KEY")
+        os.environ.pop("CLOUD_API_KEY"); os.environ.pop("VISION_PROVIDER", None)
     def test_ollama_only_mode_never_touches_cloud(self):
         os.environ.update(CLOUD_API_KEY="k", VISION_PROVIDER="ollama"); self.sv.OpenAI = object
         self.sv._analyze_cloud = lambda p, b: (_ for _ in ()).throw(AssertionError("cloud must not be called"))
         self.sv._analyze_ollama = lambda p, b: ("ollama:x", "ok")
         self.assertEqual(self.sv.analyze_screen("q")["provider"], "ollama:x")
         os.environ.pop("CLOUD_API_KEY"); os.environ.pop("VISION_PROVIDER")
+
+    def test_screen_vision_defaults_local_even_with_cloud_key(self):
+        os.environ["CLOUD_API_KEY"] = "k"
+        self.sv._analyze_cloud = lambda p, b: (_ for _ in ()).throw(AssertionError("cloud must stay off by default"))
+        self.sv._analyze_ollama = lambda p, b: ("ollama:local", "private result")
+        result = self.sv.analyze_screen("q")
+        self.assertEqual(result["provider"], "ollama:local")
+        os.environ.pop("CLOUD_API_KEY", None)
+
     def test_capture_failure_is_reported(self):
         def boom(**kw): raise RuntimeError("no display")
         self.sv.capture_monitor_png_bytes = boom
