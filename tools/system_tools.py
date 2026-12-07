@@ -540,6 +540,7 @@ def build_tools(
         "Capture and analyse the current desktop; returns a short-lived observation ID and screen coordinates.",
         {"question": "optional question about the current screen"},
         desktop_observe,
+        untrusted=True,
     ))
     reg.register(Tool(
         "desktop_click",
@@ -547,6 +548,7 @@ def build_tools(
         {"observation_id": "ID returned by desktop_observe", "x": "integer screen X coordinate", "y": "integer screen Y coordinate", "expected_result": "expected visible result"},
         desktop_click,
         risky=True,
+        untrusted=True,
         required=("observation_id", "x", "y", "expected_result"),
         approval_required=True,
     ))
@@ -556,6 +558,7 @@ def build_tools(
         {"observation_id": "ID returned by desktop_observe", "text": "text to type", "expected_focus": "description of the visibly focused field", "expected_result": "expected visible result"},
         desktop_type,
         risky=True,
+        untrusted=True,
         required=("observation_id", "text", "expected_focus", "expected_result"),
         approval_required=True,
     ))
@@ -565,6 +568,7 @@ def build_tools(
         {"observation_id": "ID returned by desktop_observe", "combo": "allow-listed shortcut such as ctrl+l or esc", "expected_result": "expected visible result"},
         desktop_hotkey,
         risky=True,
+        untrusted=True,
         required=("observation_id", "combo", "expected_result"),
         approval_required=True,
     ))
@@ -574,6 +578,7 @@ def build_tools(
         {"observation_id": "ID returned by desktop_observe", "x": "integer screen X coordinate", "y": "integer screen Y coordinate", "amount": "integer from -5 to 5", "expected_result": "expected visible result"},
         desktop_scroll,
         risky=True,
+        untrusted=True,
         required=("observation_id", "x", "y", "amount", "expected_result"),
         approval_required=True,
     ))
@@ -582,6 +587,7 @@ def build_tools(
         "Recovery step: re-observe the desktop without repeating or undoing an uncertain action.",
         {"question": "optional recovery inspection question"},
         desktop_recover,
+        untrusted=True,
     ))
     reg.register(Tool("get_time", "Current local time and date.", {}, get_time))
     reg.register(Tool("system_status", "CPU, memory, disk, battery and uptime.", {}, system_status))
