@@ -42,6 +42,16 @@ pip install -e ".[plugins]"
 
 Set `ULTRON_PLUGINS_ENABLED=true` in `.env`, then explicitly grant `compute` to a validated plugin. Every `plugin_run` call still requires a fresh action-specific ULTRON approval.
 
+## Try the echo example
+
+Build a minimal WASI plugin that reads one JSON request from stdin and echoes it to stdout:
+
+```powershell
+python scripts/build_example_plugin.py
+```
+
+Then set `ULTRON_PLUGINS_ENABLED=true`, start ULTRON, ask it to list plugins, explicitly grant the `compute` permission to `echo`, and run the echo plugin with a JSON payload. The permission grant and each run require approval.
+
 ## WASI module contract
 
 Compile the module for WASI Preview 1 (wasm32-wasip1). Its `_start` function reads one JSON object from stdin and writes one JSON object to stdout. It must not expect files, network, environment variables, interactive terminal access, or persistent state.
