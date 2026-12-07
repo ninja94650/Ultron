@@ -46,6 +46,26 @@ class HoloWebTests(unittest.TestCase):
             self.assertEqual(data["state"], "thinking")
             self.assertEqual(data["cpu_percent"], 22.5)
 
+            denied_action = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/action",
+                data=json.dumps({"action": "emergency_stop"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as denied_post:
+                urllib.request.urlopen(denied_action, timeout=5)
+            self.assertEqual(denied_post.exception.code, 401)
+
+            unknown_action = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/action",
+                data=json.dumps({"action": "run_command"}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "X-ULTRON-Token": token},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as denied_unknown:
+                urllib.request.urlopen(unknown_action, timeout=5)
+            self.assertEqual(denied_unknown.exception.code, 400)
+
             req = urllib.request.Request(
                 f"http://127.0.0.1:{port}/api/action",
                 data=json.dumps({"action": "emergency_stop"}).encode("utf-8"),
