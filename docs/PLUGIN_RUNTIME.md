@@ -1,31 +1,50 @@
-# ULTRON Plugin Runtime Foundation
+# ULTRON plugin execution security
 
-## Current status
+## Runtime model
 
-ULTRON currently supports declarative plugin discovery and permission-grant bookkeeping only. It validates each `plugins/<plugin-id>/plugin.json`, shows requested/granted capabilities, and can grant or revoke permissions after explicit approval. Grants are bound to the exact manifest SHA-256; changing the manifest invalidates previous grants. **It does not import, load, or execute plugin code.** This is intentional until an OS-isolated worker and a constrained host API are implemented.
+Executable plugins are **WebAssembly WASI command modules**, not Python files. Put the module at the fixed path `plugins/<plugin-id>/plugin.wasm`. The `plugin.json` manifest must include:
 
-## Manifest v1
+- `schema_version: 1`
+- `plugin_id`, matching its containing folder
+- `name`, `version`, and `description`
+- `permissions: ["compute"]`
+- `module: "plugin.wasm"`
+- `module_sha256`, the lowercase SHA-256 digest of the exact WASM file
 
-A manifest is UTF-8 JSON (maximum 64 KB) with only these fields:
+The manifest and module digest are combined into the approval fingerprint. Changing either invalidates previously granted permissions.
 
-- `schema_version`: integer `1`
-- `plugin_id`: lowercase identifier matching its folder name
-- `name`, `version`, `description`: non-empty strings
-- `permissions`: list of supported capability identifiers
+## Isolation and limits
 
-Unknown fields (including executable entrypoints), duplicate permissions, unsupported capabilities, malformed JSON, and symlinked plugin roots/manifests are rejected.
+- The plugin runs in a **fresh child process** using Python isolated mode (`-I`) and a reduced environment.
+- The child loads Wasmtime and instantiates only a WASI command module.
+- No filesystem directories are preopened; no network/socket capability is provided; no host functions or ULTRON Python objects are imported.
+- The only plugin input/output channels are a bounded JSON request on WASI stdin and one bounded JSON object on WASI stdout.
+- Store limits: 64 MiB linear-memory budget and bounded tables/instances.
+- Execution fuel: 5,000,000 units.
+- Parent process wall-clock timeout: 12 seconds; timeout terminates the worker.
+- Input and output are each limited to 16 KiB; modules are limited to 8 MiB.
+- The worker is disposable; no plugin state or cookies persist between calls.
 
-## Supported permission identifiers
+This is a process boundary plus Wasmtime's WebAssembly/WASI capability sandbox. It is **not** a separate Windows user, Linux UID/container, or kernel security boundary. A Wasmtime/runtime vulnerability could compromise the worker process under the current user's account. Do not run untrusted third-party modules on sensitive machines until an OS account/container/AppContainer layer is added and independently tested.
 
-- `browser.read`
-- `browser.interact`
-- `workspace.read`
-- `workspace.write`
-- `system.status`
-- `notifications`
+## Capabilities
 
-These are declarations only. A permission grant does not provide a plugin with an execution path or override Guardian approval for sensitive actions.
+Only `compute` is currently executable. The older declared permissions (`browser.read`, `workspace.read`, and similar) remain metadata/grant records and do not expose those host resources to a plugin. No host RPC bridge exists yet. A plugin requesting any capability beyond `compute` is not executable.
 
-## Safety boundary for the next phase
+## Explicit enablement
 
-Before enabling executable plugins, ULTRON needs a separate worker process with OS-level filesystem/network restrictions, a narrow RPC host API, per-plugin resource limits, signed or integrity-checked packages, audit logs, cancellation, crash recovery, and permission enforcement at every host call. Python imports in the main assistant process are not a security sandbox. Until those controls exist, plugins remain metadata-only.
+Plugin execution is disabled by default. Install the optional runtime and opt in:
+
+```powershell
+pip install -e ".[plugins]"
+```
+
+Set `ULTRON_PLUGINS_ENABLED=true` in `.env`, then explicitly grant `compute` to a validated plugin. Every `plugin_run` call still requires a fresh action-specific ULTRON approval.
+
+## WASI module contract
+
+Compile the module for WASI Preview 1 (wasm32-wasip1). Its `_start` function reads one JSON object from stdin and writes one JSON object to stdout. It must not expect files, network, environment variables, interactive terminal access, or persistent state.
+
+## Future hardening before broader plugin capabilities
+
+Add per-plugin OS identities/AppContainer or containers, signed package provenance, a versioned RPC protocol, capability-specific host-call authorization, persistent audit records, resource telemetry, and an independent sandbox escape test suite. Do not expose browser, workspace, filesystem, shell, process, or network capabilities by simply preopening directories or passing credentials into WASI.
