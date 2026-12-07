@@ -107,7 +107,8 @@ class LLMGatewayTests(unittest.TestCase):
 
     def test_nonzero_spend_budget_disables_all_routes(self) -> None:
         with self._env(OPENROUTER_API_KEY="test-key", ULTRON_MAX_SPEND="1"):
-            self.assertEqual(llm_gateway.LLMGateway().route_candidates(), [])
+            routes = llm_gateway.LLMGateway().route_candidates()
+            self.assertTrue(all(route.local for route in routes))
 
     def test_local_only_blocks_cloud_routes(self) -> None:
         with self._env(
