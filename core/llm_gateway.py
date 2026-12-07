@@ -157,7 +157,7 @@ class LLMGateway:
             return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
         if self.privacy_mode == "ask_before_cloud" and not self._env_bool("ULTRON_CLOUD_CONSENT", False):
             # No UI consent callback is wired into this gateway yet: fail closed.
-            if route_mode == "cloud_only":
+            if route_mode == "cloud_only" or not self.allow_local_fallback:
                 return []
             return self._not_cooled(self._local_routes(task=task, needs_vision=needs_vision))
 
