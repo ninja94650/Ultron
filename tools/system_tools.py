@@ -56,6 +56,7 @@ class Tool:
 class ToolRegistry:
     def __init__(self) -> None:
         self._tools: dict[str, Tool] = {}
+        self._cleanup_callbacks: list[Callable[[], None]] = []
 
     def register(self, tool: Tool) -> None:
         self._tools[tool.name] = tool
@@ -65,6 +66,16 @@ class ToolRegistry:
 
     def names(self) -> list[str]:
         return sorted(self._tools)
+
+    def add_cleanup(self, callback: Callable[[], None]) -> None:
+        self._cleanup_callbacks.append(callback)
+
+    def shutdown(self) -> None:
+        for callback in reversed(self._cleanup_callbacks):
+            try:
+                callback()
+            except Exception:
+                log.exception("Tool cleanup failed")
 
     def describe(self) -> str:
         lines = []
@@ -199,6 +210,7 @@ def build_tools(
     reg = ToolRegistry()
     apps = _load_apps()
     browser = BrowserController()
+    reg.add_cleanup(browser.close_all)
     h = honorific()
 
     def get_time() -> str:
