@@ -210,4 +210,4 @@ Set `ULTRON_PROVIDER_ORDER` to change provider priority. Task-specific model IDs
 - Common credential assignments and PEM private-key blocks are redacted from text messages before model transmission. This is defense-in-depth, not a guarantee that every secret format is detected.
 - Cloud prompts are sent to the chosen provider and are subject to that provider's current data-handling terms. Do not send confidential source code or sensitive data unless you have reviewed those terms.
 
-Free quotas are finite and may change. Provider rotation smooths availability; it does not create unlimited usage or bypass provider limits.
+Free quotas are finite and may change. Provider rotation smooths availability; it does not create unlimited usage or bypass provider limits. ULTRON can block models that are not allowlisted, but it cannot inspect a provider account's billing/overage settings. For a strict ₹0 ceiling, disable paid billing/overages at each provider and only allowlist models confirmed free for that account.
