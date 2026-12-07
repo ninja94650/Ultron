@@ -1,7 +1,10 @@
+import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from tools.plugin_runtime import PluginRuntime
 
@@ -33,26 +36,38 @@ class PluginRuntimeTests(unittest.TestCase):
         (folder / "plugin.json").write_text(json.dumps(manifest), encoding="utf-8")
         return folder
 
-    def test_discovery_never_enables_plugin_execution(self):
-        self.write_manifest()
+    def write_wasm_manifest(self):
+        module = b"\x00asm\x01\x00\x00\x00"
+        digest = hashlib.sha256(module).hexdigest()
+        folder = self.write_manifest(permissions=["compute"], module="plugin.wasm", module_sha256=digest)
+        (folder / "plugin.wasm").write_bytes(module)
+        return folder
+
+    def test_discovery_keeps_non_wasm_plugins_metadata_only(self):
+        self.write_manifest(permissions=["compute"])
         result = self.runtime.discover()
         self.assertFalse(result["execution_enabled"])
         self.assertEqual(result["plugins"][0]["status"], "permissions_required")
-        self.assertEqual(result["plugins"][0]["execution"], "disabled_until_isolated_runtime")
+        self.assertEqual(result["plugins"][0]["execution"], "metadata_only")
 
     def test_permissions_require_grant_and_can_be_revoked(self):
-        self.write_manifest()
-        granted = self.runtime.grant("demo-plugin", ["workspace.read"])
-        self.assertEqual(granted["granted_permissions"], ["workspace.read"])
-        self.assertFalse(granted["execution_enabled"])
+        self.write_manifest(permissions=["compute"])
+        granted = self.runtime.grant("demo-plugin", ["compute"])
+        self.assertEqual(granted["granted_permissions"], ["compute"])
+        self.assertEqual(granted["execution"], "metadata_only")
         status = self.runtime.discover()["plugins"][0]
-        self.assertEqual(status["granted_permissions"], ["workspace.read"])
-        self.runtime.revoke("demo-plugin", ["workspace.read"])
+        self.assertEqual(status["granted_permissions"], ["compute"])
+        self.runtime.revoke("demo-plugin", ["compute"])
         self.assertEqual(self.runtime.discover()["plugins"][0]["granted_permissions"], [])
 
+    def test_unimplemented_host_capabilities_cannot_be_granted(self):
+        self.write_manifest(permissions=["workspace.read"])
+        with self.assertRaisesRegex(ValueError, "Only the compute capability"):
+            self.runtime.grant("demo-plugin", ["workspace.read"])
+
     def test_manifest_change_requires_permissions_to_be_granted_again(self):
-        folder = self.write_manifest()
-        self.runtime.grant("demo-plugin", ["workspace.read"])
+        folder = self.write_manifest(permissions=["compute"])
+        self.runtime.grant("demo-plugin", ["compute"])
         path = folder / "plugin.json"
         manifest = json.loads(path.read_text(encoding="utf-8"))
         manifest["description"] = "Changed after approval"
@@ -60,6 +75,73 @@ class PluginRuntimeTests(unittest.TestCase):
         status = self.runtime.discover()["plugins"][0]
         self.assertEqual(status["granted_permissions"], [])
         self.assertEqual(status["status"], "permissions_required")
+
+    def test_wasm_module_must_match_its_sha256(self):
+        folder = self.write_wasm_manifest()
+        (folder / "plugin.wasm").write_bytes(b"\x00asm\x01\x00\x00\x01")
+        result = self.runtime.discover()
+        self.assertEqual(result["plugins"], [])
+        self.assertIn("SHA-256 does not match", result["errors"][0]["error"])
+
+    def test_wasm_compute_plugin_requires_grant_and_worker_runtime(self):
+        self.write_wasm_manifest()
+        with (
+            patch.dict("os.environ", {"ULTRON_PLUGINS_ENABLED": "true"}),
+            patch("tools.plugin_runtime.importlib.util.find_spec", return_value=object()),
+        ):
+            self.assertEqual(self.runtime.discover()["plugins"][0]["execution"], "permission_required")
+            self.runtime.grant("demo-plugin", ["compute"])
+            self.assertEqual(self.runtime.discover()["plugins"][0]["execution"], "ready")
+
+    def test_wasm_grant_is_invalidated_when_module_changes(self):
+        folder = self.write_wasm_manifest()
+        self.runtime.grant("demo-plugin", ["compute"])
+        module = b"\x00asm\x01\x00\x00\x01"
+        (folder / "plugin.wasm").write_bytes(module)
+        path = folder / "plugin.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["module_sha256"] = hashlib.sha256(module).hexdigest()
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        with patch("tools.plugin_runtime.importlib.util.find_spec", return_value=object()):
+            status = self.runtime.discover()["plugins"][0]
+        self.assertEqual(status["granted_permissions"], [])
+        self.assertEqual(status["execution"], "permission_required")
+
+    def test_real_wasi_module_runs_without_host_filesystem_or_network(self):
+        try:
+            import wasmtime
+        except ImportError:
+            self.skipTest("Install the optional plugins extra to run WASI integration tests.")
+        source = Path(__file__).resolve().parents[1] / "examples" / "plugins" / "echo.wat"
+        module = bytes(wasmtime.wat2wasm(source.read_text(encoding="utf-8")))
+        digest = hashlib.sha256(module).hexdigest()
+        folder = self.write_manifest(permissions=["compute"], module="plugin.wasm", module_sha256=digest)
+        (folder / "plugin.wasm").write_bytes(module)
+        with patch.dict("os.environ", {"ULTRON_PLUGINS_ENABLED": "true"}):
+            self.runtime.grant("demo-plugin", ["compute"])
+            result = self.runtime.run("demo-plugin", {"task": "test"})
+        self.assertEqual(result["result"], {"task": "test"})
+        self.assertEqual(result["sandbox"], "wasi-no-preopens-no-network")
+
+    def test_run_uses_disposable_worker_and_json_io(self):
+        self.write_wasm_manifest()
+        self.runtime.grant("demo-plugin", ["compute"])
+        def fake_run(command, cwd, _env):
+            assert Path(cwd).is_dir()
+            Path(command[5]).write_text('{"answer":42}', encoding="utf-8")
+            return SimpleNamespace(returncode=0)
+        with (
+            patch.dict("os.environ", {"ULTRON_PLUGINS_ENABLED": "true"}),
+            patch("tools.plugin_runtime.importlib.util.find_spec", return_value=object()),
+            patch("tools.plugin_runtime._run_worker_process", side_effect=fake_run) as run,
+        ):
+            result = self.runtime.run("demo-plugin", {"question": "life"})
+        self.assertEqual(result["result"], {"answer": 42})
+        self.assertEqual(result["sandbox"], "wasi-no-preopens-no-network")
+        command = run.call_args.args[0]
+        self.assertEqual(command[1], "-I")
+        self.assertTrue(Path(run.call_args.args[1]).name.startswith("ultron-plugin-"))
+        self.assertNotIn("PYTHONPATH", run.call_args.args[2])
 
     def test_plugin_cannot_request_unsupported_shell_permission(self):
         self.write_manifest(permissions=["shell.exec"])

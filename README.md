@@ -17,6 +17,8 @@ watches the workstation in the background.
 - **Sentinel:** warns about sustained CPU, memory, disk and battery problems, and about new listening ports.
 - **Desktop:** system tray, Mission Control window, and a HUD with a status orb and chat log.
 - **Hologram:** optional paired browser dashboard with live telemetry and remote voice-stop/privacy controls.
+- **Plugin sandbox:** optional WASI WebAssembly plugins in disposable worker processes, with no preopened filesystem or network, bounded memory/fuel/time, and explicit per-run approval.
+- **Desktop control:** opt-in observe → approve → act → verify → re-observe loop with screenshot-bound actions and no automatic retries.
 
 ## Requirements
 
@@ -36,6 +38,8 @@ pip install -e ".[live]"                 # optional: low-latency Gemini Live voi
 pip install -r requirements-media.txt   # optional: YouTube caption extraction / learning
 pip install -e ".[browser]"              # optional: isolated browser automation
 playwright install chromium               # download the browser runtime
+pip install -e ".[plugins]"                 # optional: Wasmtime WASI plugin sandbox
+pip install -e ".[desktop]"                # optional: desktop input controls
 cp .env.example .env                    # then edit it
 ollama pull nomic-embed-text          # optional: semantic memory search
 ollama pull qwen2.5vl:7b                # optional: screen vision
@@ -81,7 +85,11 @@ use one provider at a time and review its free quota and data policy first.
 
 Or install as a command: `pip install -e ".[voice]"` then run `ultron`.
 
-#### YouTube learning (optional)\n\nInstall `requirements-media.txt`, then ask ULTRON to learn or summarize a public YouTube video. ULTRON fetches metadata and available captions only; it does not download the video. Captions are treated as untrusted source material.\n\n## Options
+#### YouTube learning (optional)
+
+Install `requirements-media.txt`, then ask ULTRON to learn or summarize a public YouTube video. ULTRON fetches metadata and available captions only; it does not download the video. Captions are treated as untrusted source material.
+
+## Options
 
 | Flag | Effect |
 |---|---|
@@ -90,9 +98,13 @@ Or install as a command: `pip install -e ".[voice]"` then run `ultron`.
 | `--no-sentinel` | Disable background monitoring |
 | `--no-greeting` | Skip the startup greeting |
 
-### Plugin registry foundation
+### Sandboxed plugin execution
 
-ULTRON can discover declarative manifests under `plugins/<plugin-id>/plugin.json`, show requested permissions, and grant or revoke supported capabilities with explicit approval. This is metadata-only: plugin code is not imported or executed until a separately isolated worker runtime is implemented. See `docs/PLUGIN_RUNTIME.md`.
+ULTRON supports optional WASI WebAssembly plugins in disposable child processes. Plugins have no preopened directories or network, and are bounded by memory, fuel, input/output size, and a wall-clock timeout. Only the `compute` capability can be granted and executed; broader host capabilities remain unavailable. Plugin execution is off by default: set `ULTRON_PLUGINS_ENABLED=true`, grant `compute`, and approve each run. See `docs/PLUGIN_RUNTIME.md`. Build the included JSON echo example with `python scripts/build_example_plugin.py`.
+
+### Closed-loop desktop control
+
+Install `.[desktop]` and set `ULTRON_DESKTOP_CONTROL_ENABLED=true` to opt in. ULTRON captures and analyses the primary display, binds each approved input action to the exact recent screenshot, checks for screen changes before acting, then captures and analyses the result. Failed verification never triggers an automatic retry or undo. Desktop screenshot analysis remains local by default; cloud vision requires the separate `ULTRON_DESKTOP_ALLOW_CLOUD_VISION=true` opt-in. See `docs/DESKTOP_CONTROL.md`.
 
 ### Optional browser automation
 

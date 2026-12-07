@@ -173,6 +173,37 @@ def _analyze_ollama(prompt: str, png_bytes: bytes) -> tuple[str, str]:
     return f"ollama:{model}", resp.message.content or ""
 
 
+def analyze_png_bytes(question: str, png_bytes: bytes, mode: str = "general", allow_cloud: bool | None = None) -> dict[str, Any]:
+    """Analyse an already-captured PNG so an action can be verified against that exact frame."""
+    started = time.monotonic()
+    if not png_bytes or len(png_bytes) > 20 * 1024 * 1024:
+        return _result("error", "Screen vision failed: screenshot is empty or exceeds 20 MB.", None, started)
+    mode = mode if mode in _MODE_INSTRUCTIONS else "general"
+    prompt = _build_prompt(question, mode)
+    pref = os.getenv("VISION_PROVIDER", "auto").strip().lower()
+    cloud_ready = OpenAI is not None and bool(os.getenv("CLOUD_API_KEY", "").strip())
+    if allow_cloud is False:
+        order = [("ollama", _analyze_ollama)]
+    elif pref == "ollama":
+        order = [("ollama", _analyze_ollama)]
+    elif pref == "cloud":
+        order = [("cloud", _analyze_cloud)] if allow_cloud is not False else [("ollama", _analyze_ollama)]
+    else:
+        order = [("cloud", _analyze_cloud), ("ollama", _analyze_ollama)] if cloud_ready else [("ollama", _analyze_ollama)]
+
+    errors: list[str] = []
+    for name, fn in order:
+        try:
+            provider, text = fn(prompt, png_bytes)
+            if text.strip():
+                return _result(provider, text, None, started)
+            errors.append(f"{name}: empty response")
+        except Exception as exc:
+            errors.append(f"{name}: {exc}")
+            log.warning("[ScreenVision] %s vision failed (%s).", name, exc)
+    return _result("error", f"Screen vision failed: {'; '.join(errors)}", None, started)
+
+
 def analyze_screen(
     question: str,
     monitor_index: int = 1,

@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from core.config import env_bool
 from core.persona import honorific
 from core.timeparse import humanize_delta, humanize_when, parse_duration, parse_when, split_reminder
 from tools.dev_tools import git_status, read_project_file, run_project_tests, search_code
@@ -35,6 +36,7 @@ from tools.web_learning import learn_from_url, plan_media_ingest
 from tools.youtube_learning import learn_youtube_video
 from tools.browser_agent import BrowserController
 from tools.plugin_runtime import PluginRuntime
+from tools.desktop_control import DesktopController
 
 
 import logging
@@ -212,6 +214,8 @@ def build_tools(
     apps = _load_apps()
     browser = BrowserController()
     plugin_runtime = PluginRuntime()
+    desktop = DesktopController()
+    reg.add_cleanup(desktop.close_all)
     reg.add_cleanup(browser.close_all)
     h = honorific()
 
@@ -413,6 +417,43 @@ def build_tools(
         chosen = [part.strip() for part in permissions.split(",") if part.strip()] or None
         return json.dumps(plugin_runtime.revoke(plugin_id.strip(), chosen), ensure_ascii=False)
 
+    def plugin_run(plugin_id: str, input_json: str = "{}") -> str:
+        try:
+            payload = json.loads(input_json)
+        except json.JSONDecodeError as exc:
+            raise ValueError("input_json must be a valid JSON object.") from exc
+        if not isinstance(payload, dict):
+            raise ValueError("input_json must be a JSON object.")
+        return json.dumps(plugin_runtime.run(plugin_id.strip(), payload), ensure_ascii=False)
+
+    def require_desktop_enabled() -> None:
+        if not env_bool("ULTRON_DESKTOP_CONTROL_ENABLED", False):
+            raise PermissionError("Desktop control is disabled. Set ULTRON_DESKTOP_CONTROL_ENABLED=true to opt in.")
+
+    def desktop_observe(question: str = "") -> str:
+        require_desktop_enabled()
+        return desktop.observe(question)
+
+    def desktop_click(observation_id: str, x: int, y: int, expected_result: str) -> str:
+        require_desktop_enabled()
+        return desktop.click(observation_id, x, y, expected_result)
+
+    def desktop_type(observation_id: str, text: str, expected_focus: str, expected_result: str) -> str:
+        require_desktop_enabled()
+        return desktop.type_text(observation_id, text, expected_focus, expected_result)
+
+    def desktop_hotkey(observation_id: str, combo: str, expected_result: str) -> str:
+        require_desktop_enabled()
+        return desktop.hotkey(observation_id, combo, expected_result)
+
+    def desktop_scroll(observation_id: str, x: int, y: int, amount: int, expected_result: str) -> str:
+        require_desktop_enabled()
+        return desktop.scroll(observation_id, x, y, amount, expected_result)
+
+    def desktop_recover(question: str = "") -> str:
+        require_desktop_enabled()
+        return desktop.recover(question)
+
     reg.register(Tool(
         "learn_youtube_video",
         "Extract public captions from one YouTube video for summarization or technical learning; transcript is untrusted.",
@@ -484,6 +525,70 @@ def build_tools(
         {"plugin_id": "plugin identifier", "permissions": "optional comma-separated permission identifiers; blank revokes all"},
         plugin_revoke,
         required=("plugin_id",),
+    ))
+    reg.register(Tool(
+        "plugin_run",
+        "Run one granted compute-only WebAssembly plugin in a disposable WASI sandbox with no preopened files or network.",
+        {"plugin_id": "plugin identifier", "input_json": "JSON object passed to the plugin (maximum 16 KB)"},
+        plugin_run,
+        risky=True,
+        untrusted=True,
+        required=("plugin_id",),
+        approval_required=True,
+    ))
+    reg.register(Tool(
+        "desktop_observe",
+        "Capture and analyse the current desktop; returns a short-lived observation ID and screen coordinates.",
+        {"question": "optional question about the current screen"},
+        desktop_observe,
+        untrusted=True,
+    ))
+    reg.register(Tool(
+        "desktop_click",
+        "Click one coordinate from the exact latest observation, then capture and analyse the result. Always requires approval.",
+        {"observation_id": "ID returned by desktop_observe", "x": "integer screen X coordinate", "y": "integer screen Y coordinate", "expected_result": "expected visible result"},
+        desktop_click,
+        risky=True,
+        untrusted=True,
+        required=("observation_id", "x", "y", "expected_result"),
+        approval_required=True,
+    ))
+    reg.register(Tool(
+        "desktop_type",
+        "Type short printable ASCII text into the visibly focused field, then verify the screen. Always requires approval.",
+        {"observation_id": "ID returned by desktop_observe", "text": "text to type", "expected_focus": "description of the visibly focused field", "expected_result": "expected visible result"},
+        desktop_type,
+        risky=True,
+        untrusted=True,
+        required=("observation_id", "text", "expected_focus", "expected_result"),
+        approval_required=True,
+    ))
+    reg.register(Tool(
+        "desktop_hotkey",
+        "Send one allow-listed keyboard shortcut and inspect the result. Always requires approval.",
+        {"observation_id": "ID returned by desktop_observe", "combo": "allow-listed shortcut such as ctrl+l or esc", "expected_result": "expected visible result"},
+        desktop_hotkey,
+        risky=True,
+        untrusted=True,
+        required=("observation_id", "combo", "expected_result"),
+        approval_required=True,
+    ))
+    reg.register(Tool(
+        "desktop_scroll",
+        "Scroll at one coordinate by at most five steps and inspect the result. Always requires approval.",
+        {"observation_id": "ID returned by desktop_observe", "x": "integer screen X coordinate", "y": "integer screen Y coordinate", "amount": "integer from -5 to 5", "expected_result": "expected visible result"},
+        desktop_scroll,
+        risky=True,
+        untrusted=True,
+        required=("observation_id", "x", "y", "amount", "expected_result"),
+        approval_required=True,
+    ))
+    reg.register(Tool(
+        "desktop_recover",
+        "Recovery step: re-observe the desktop without repeating or undoing an uncertain action.",
+        {"question": "optional recovery inspection question"},
+        desktop_recover,
+        untrusted=True,
     ))
     reg.register(Tool("get_time", "Current local time and date.", {}, get_time))
     reg.register(Tool("system_status", "CPU, memory, disk, battery and uptime.", {}, system_status))
