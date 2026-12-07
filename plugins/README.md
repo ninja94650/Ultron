@@ -23,7 +23,7 @@ The module path is fixed; symlinks and path traversal are rejected. The manifest
 
 ## Capabilities
 
-Only `compute` is executable today. The existing identifiers `browser.read`, `browser.interact`, `workspace.read`, `workspace.write`, `system.status`, and `notifications` are declarations/grant records only; they do not expose host resources to plugin code. Plugins requesting any of those capabilities cannot execute until a host API and per-call authorization layer exists.
+Only `compute` is executable today. The existing identifiers `browser.read`, `browser.interact`, `workspace.read`, `workspace.write`, `system.status`, and `notifications` are reserved for future use. ULTRON refuses grants for them and they do not expose host resources to plugin code. Plugins requesting any of those capabilities cannot execute until a host API and per-call authorization layer exists.
 
 Install `pip install -e ".[plugins]"`, set `ULTRON_PLUGINS_ENABLED=true`, and grant `compute` explicitly. Each `plugin_run` requires fresh approval.
 
