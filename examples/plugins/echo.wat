@@ -14,9 +14,9 @@
     (drop (call $args_get (i32.const 16008) (i32.const 16016)))
     ;; argv[1] is the JSON request. argv[0] is the 13-byte name "ultron-plugin".
     ;; The total argv buffer includes both NUL terminators, so payload length = total - 15.
-    (i32.store (i32.const 16024) (i32.load (i32.const 16012)))
-    (i32.store (i32.const 16028) (i32.sub (i32.load (i32.const 16004)) (i32.const 15)))
-    (i32.store (i32.const 16032) (i32.const 0))
-    (drop (call $fd_write (i32.const 1) (i32.const 16024) (i32.const 1) (i32.const 16032)))
+    (i32.store (i32.const 40000) (i32.load (i32.const 16012)))
+    (i32.store (i32.const 40004) (i32.sub (i32.load (i32.const 16004)) (i32.const 15)))
+    (i32.store (i32.const 40008) (i32.const 0))
+    (drop (call $fd_write (i32.const 1) (i32.const 40000) (i32.const 1) (i32.const 40008)))
   )
 )
