@@ -173,3 +173,29 @@ Production candidate. Covered by automated tests (non-hardware logic). Not yet v
 microphones, speakers, displays or live model servers. Run the diagnostics and a short manual
 session before relying on it.
 
+## Unified hybrid model gateway (free-tier first)
+
+ULTRON routes assistant chat and mission-agent completions through `core/llm_gateway.py`. Configure provider credentials once in your local `.env`; provider adapters share one completion interface.
+
+### Provider setup
+
+- **OpenRouter:** set `OPENROUTER_API_KEY`. The default `OPENROUTER_MODEL=openrouter/free` asks OpenRouter to select from its free-model pool.
+- **Gemini:** set `GEMINI_API_KEY`, `GEMINI_CHAT_MODEL`, and add the exact verified-free model as `gemini:MODEL_ID` to `ULTRON_FREE_MODEL_ALLOWLIST`.
+- **Groq:** set `GROQ_API_KEY`, `GROQ_CHAT_MODEL`, and add the exact verified-free model as `groq:MODEL_ID`.
+- **Existing OpenAI-compatible endpoint:** set `CLOUD_API_KEY`, `CLOUD_BASE_URL`, `CLOUD_CHAT_MODEL`, and add `cloud:MODEL_ID` only after confirming it is free for your account.
+- **Ollama:** remains available for local-only sessions, offline operation and optional fallback.
+
+Set `ULTRON_PROVIDER_ORDER` to change provider priority. Task-specific model IDs can be set with provider prefixes such as `GROQ_CODING_MODEL`, `GEMINI_REASONING_MODEL` or `OPENROUTER_VISION_MODEL`. Every remote task model must independently pass the free-model check.
+
+### Spend and privacy guardrails
+
+- `ULTRON_MAX_SPEND=0` is enforced by the gateway. Paid or unverified remote models are not selected.
+- `ULTRON_FREE_MODEL_ALLOWLIST` is an explicit user-maintained list of `provider:model` entries. A model name alone is not proof of free access.
+- OpenRouter's `openrouter/free` route and model IDs ending in `:free` are treated as free-only routes; other provider/model pairs require explicit allowlisting.
+- Rate limits trigger provider cooldowns and rotation to another eligible configured provider. ULTRON does not rotate accounts or keys to evade quotas.
+- If all cloud routes fail or are rate-limited, ULTRON can use Ollama when `ULTRON_ALLOW_LOCAL_FALLBACK=true`; otherwise it reports that no eligible route is available.
+- `ULTRON_PRIVACY_MODE=local_only` blocks remote model routing. `ask_before_cloud` currently fails closed unless `ULTRON_CLOUD_CONSENT=true` is explicitly set; a per-request consent UI is still future work.
+- Common credential assignments and PEM private-key blocks are redacted from text messages before model transmission. This is defense-in-depth, not a guarantee that every secret format is detected.
+- Cloud prompts are sent to the chosen provider and are subject to that provider's current data-handling terms. Do not send confidential source code or sensitive data unless you have reviewed those terms.
+
+Free quotas are finite and may change. Provider rotation smooths availability; it does not create unlimited usage or bypass provider limits.
