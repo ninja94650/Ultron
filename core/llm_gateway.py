@@ -207,9 +207,9 @@ class LLMGateway:
         suffixes: list[str] = []
         if needs_vision or any(word in lower for word in ("vision", "image", "screenshot")):
             suffixes.append("VISION")
-        if any(word in lower for word in ("code", "coding", "program", "implement", "debug", "refactor")):
+        if any(word in lower for word in ("code", "coding", "program", "programming", "implement", "build", "create", "develop", "debug", "refactor", "fix bug")):
             suffixes.append("CODING")
-        if any(word in lower for word in ("reason", "architect", "plan", "brainstorm", "research")):
+        if any(word in lower for word in ("reason", "architect", "architecture", "plan", "brainstorm", "research", "analyze", "compare", "evaluate", "tradeoff", "think deeply")):
             suffixes.append("REASONING")
         suffixes.append("CHAT")
         for suffix in suffixes:
