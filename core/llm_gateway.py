@@ -198,14 +198,14 @@ class LLMGateway:
                 return value
         return os.getenv(f"{prefix}_MODEL", "").strip()
 
-    def _local_routes(self) -> list[ProviderRoute]:
+    def _local_routes(self, needs_vision: bool = False) -> list[ProviderRoute]:
         if self.provider_pref == "cloud" and not self.allow_local_fallback:
             return []
         if OllamaClient is None:
             return []
         if self.provider_pref not in ("auto", "ollama", "cloud", ""):
             return []
-        model = self._first_env("OLLAMA_CHAT_MODEL", "OLLAMA_FAST_MODEL") or "qwen2.5:7b-instruct"
+        model = (self._first_env("OLLAMA_VISION_MODEL") if needs_vision else "")\n        model = model or self._first_env("OLLAMA_CHAT_MODEL", "OLLAMA_FAST_MODEL") or "qwen2.5:7b-instruct"
         return [ProviderRoute(
             provider="ollama", model=model,
             base_url=os.getenv("OLLAMA_HOST", "http://localhost:11434").strip(),
