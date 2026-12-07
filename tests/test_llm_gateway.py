@@ -193,5 +193,26 @@ class LLMGatewayTests(unittest.TestCase):
             self.assertEqual(llm_gateway.LLMGateway().available_providers(), ["openrouter"])
 
 
+    def test_remote_http_endpoint_is_rejected(self) -> None:
+        with self._env(
+            CLOUD_API_KEY="test-key",
+            CLOUD_CHAT_MODEL="my-free-model",
+            CLOUD_BASE_URL="http://example.com/v1",
+            ULTRON_FREE_MODEL_ALLOWLIST="cloud:my-free-model",
+        ):
+            self.assertEqual(llm_gateway.LLMGateway().route_candidates(), [])
+
+    def test_loopback_http_endpoint_is_allowed_when_explicitly_free(self) -> None:
+        with self._env(
+            CLOUD_API_KEY="test-key",
+            CLOUD_CHAT_MODEL="my-free-model",
+            CLOUD_BASE_URL="http://127.0.0.1:1234/v1",
+            ULTRON_FREE_MODEL_ALLOWLIST="cloud:my-free-model",
+            ULTRON_PROVIDER_ORDER="cloud",
+        ):
+            routes = llm_gateway.LLMGateway().route_candidates()
+            self.assertEqual([route.provider for route in routes], ["cloud"])
+
+
 if __name__ == "__main__":
     unittest.main()
