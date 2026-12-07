@@ -260,7 +260,9 @@ class UltronAssistant:
         text = (
             f"I am ULTRON, {h}: your engineering and security co-pilot. I can build and security-audit software with my agent "
             "pipeline, look at your screen and explain errors, remember facts and preferences, set reminders and timers, "
-            "open applications, check system health and listening ports, read your clipboard, and keep watch in the background."
+            "open applications, browse public web pages in temporary sessions, read visible page content, and perform approved "
+            "low-risk browser interactions. I can discover plugin manifests and manage their permission grants, but I do not "
+            "execute plugin code. I can also check system health and listening ports, read your clipboard, and keep watch in the background."
         )
         return AssistantReply(text, spoken=speech_summary(text, 2, 330), intent="capabilities")
 
