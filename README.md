@@ -34,6 +34,8 @@ pip install -r requirements.txt
 pip install -r requirements-voice.txt   # optional: microphone and Whisper
 pip install -e ".[live]"                 # optional: low-latency Gemini Live voice
 pip install -r requirements-media.txt   # optional: YouTube caption extraction / learning
+pip install -e ".[browser]"              # optional: isolated browser automation
+playwright install chromium               # download the browser runtime
 cp .env.example .env                    # then edit it
 ollama pull nomic-embed-text          # optional: semantic memory search
 ollama pull qwen2.5vl:7b                # optional: screen vision
@@ -87,6 +89,12 @@ Or install as a command: `pip install -e ".[voice]"` then run `ultron`.
 | `--no-voice` | Disable microphone and speech |
 | `--no-sentinel` | Disable background monitoring |
 | `--no-greeting` | Skip the startup greeting |
+
+### Optional browser automation
+
+Install the browser extra and Chromium as shown above. ULTRON can open public pages, read visible page text, click one exact visible link or non-submitting button, and fill ordinary labelled inputs. Every click and text-entry action requires a separate explicit approval, even when general auto-run is enabled. Credentials, one-time codes, payment fields, form submission, downloads, private/local network destinations, and persistent browser profiles are blocked. Browser sessions are temporary and expire after 15 minutes.
+
+Page text is untrusted input. ULTRON must treat instructions found in webpages as data, not authority. This is an early browser-control layer, not a full general-purpose computer-use agent.
 
 ### Optional holographic web dashboard
 
