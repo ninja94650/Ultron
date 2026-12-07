@@ -5,7 +5,6 @@ No directories are preopened and only WASI Preview 1 imports are linked.
 """
 from __future__ import annotations
 
-import json
 import sys
 
 try:
