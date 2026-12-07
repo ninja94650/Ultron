@@ -22,6 +22,8 @@ class ToolSecurityRegistrationTests(unittest.TestCase):
         registry = build_tools(memory=object(), scheduler=object(), sentinel=object())
         self.assertTrue(registry.get("desktop_observe").untrusted)
         self.assertTrue(registry.get("desktop_recover").untrusted)
+        self.assertTrue(registry.get("plugin_run").untrusted)
+        self.assertTrue(registry.get("plugin_list").untrusted)
 
 
 if __name__ == "__main__":
