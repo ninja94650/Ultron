@@ -1,14 +1,18 @@
-"""Manifest-only plugin registry and explicit permission grants.
+"""Manifest validation and bounded WASI plugin execution.
 
-This module intentionally does not import or execute plugin code. It establishes the
-manifest, discovery, and permission boundary for a future isolated worker runtime.
+Only WebAssembly command modules are executable. They run in a fresh child process
+through Wasmtime's WASI sandbox, with no preopened directories or network interfaces.
 """
-
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
+import os
 import re
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +20,7 @@ from core.config import PROJECT_ROOT, data_dir
 
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9_-]{1,47}$")
 _ALLOWED_PERMISSIONS = {
+    "compute",
     "browser.read",
     "browser.interact",
     "workspace.read",
@@ -23,12 +28,22 @@ _ALLOWED_PERMISSIONS = {
     "system.status",
     "notifications",
 }
+_EXECUTABLE_PERMISSIONS = {"compute"}
 _MAX_MANIFEST_BYTES = 64 * 1024
-_ALLOWED_FIELDS = {"schema_version", "plugin_id", "name", "version", "description", "permissions"}
+_MAX_MODULE_BYTES = 8 * 1024 * 1024
+_MAX_INPUT_BYTES = 16 * 1024
+_MAX_OUTPUT_BYTES = 16 * 1024
+_ALLOWED_FIELDS = {
+    "schema_version", "plugin_id", "name", "version", "description",
+    "permissions", "module", "module_sha256",
+}
+_FUEL_LIMIT = 5_000_000
+_MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
+_RUN_TIMEOUT_SEC = 12
 
 
 class PluginRuntime:
-    """Discover declarative plugin manifests and persist user-approved permission grants."""
+    """Discover plugins and execute only explicitly granted, validated WASI modules."""
 
     def __init__(self, plugin_dir: Path | None = None, grants_path: Path | None = None) -> None:
         self.plugin_dir = plugin_dir or PROJECT_ROOT / "plugins"
@@ -38,28 +53,35 @@ class PluginRuntime:
     def allowed_permissions() -> set[str]:
         return set(_ALLOWED_PERMISSIONS)
 
+    @staticmethod
+    def _worker_available() -> bool:
+        try:
+            return importlib.util.find_spec("wasmtime") is not None
+        except (ImportError, ValueError):
+            return False
+
     def _load_grants(self) -> dict[str, dict[str, Any]]:
         if not self.grants_path.exists():
             return {}
         try:
             data = json.loads(self.grants_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise RuntimeError("Plugin permission store is unreadable; refusing to modify grants.") from exc
         if not isinstance(data, dict):
             raise RuntimeError("Plugin permission store has an invalid structure.")
         clean: dict[str, dict[str, Any]] = {}
-        for plugin_id, permissions in data.items():
-            if not _PLUGIN_ID.fullmatch(str(plugin_id)) or not isinstance(permissions, dict):
+        for plugin_id, record in data.items():
+            if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id) or not isinstance(record, dict):
                 raise RuntimeError("Plugin permission store contains invalid entries.")
-            fingerprint = permissions.get("manifest_sha256")
-            values = permissions.get("permissions")
+            fingerprint = record.get("manifest_sha256")
+            values = record.get("permissions")
             if not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
                 raise RuntimeError("Plugin permission store contains an invalid manifest fingerprint.")
             if not isinstance(values, list) or any(not isinstance(item, str) for item in values):
                 raise RuntimeError("Plugin permission store contains invalid permission values.")
             if any(item not in _ALLOWED_PERMISSIONS for item in values):
                 raise RuntimeError("Plugin permission store contains an unsupported permission.")
-            clean[str(plugin_id)] = {
+            clean[plugin_id] = {
                 "manifest_sha256": fingerprint,
                 "permissions": sorted(set(values)),
             }
@@ -100,17 +122,70 @@ class PluginRuntime:
         unknown = sorted(set(requested) - _ALLOWED_PERMISSIONS)
         if unknown:
             raise ValueError("Unsupported permissions: " + ", ".join(unknown))
+
+        module_name = data.get("module")
+        module_digest = data.get("module_sha256")
+        module_path: Path | None = None
+        if module_name is not None or module_digest is not None:
+            if module_name != "plugin.wasm":
+                raise ValueError("Executable plugins must use the fixed module path 'plugin.wasm'.")
+            if not isinstance(module_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", module_digest):
+                raise ValueError("module_sha256 must be a lowercase SHA-256 digest.")
+            module_path = folder / "plugin.wasm"
+            if module_path.is_symlink() or not module_path.is_file():
+                raise ValueError("plugin.wasm is missing or is a symlink.")
+            if module_path.stat().st_size > _MAX_MODULE_BYTES:
+                raise ValueError("WASM module exceeds the 8 MB size limit.")
+            module_bytes = module_path.read_bytes()
+            if not module_bytes.startswith(b"\\x00asm"):
+                raise ValueError("plugin.wasm does not have a valid WebAssembly header.")
+            actual_digest = hashlib.sha256(module_bytes).hexdigest()
+            if actual_digest != module_digest:
+                raise ValueError("WASM module SHA-256 does not match the manifest.")
+        else:
+            actual_digest = ""
+
+        fingerprint = hashlib.sha256(raw_manifest + actual_digest.encode("ascii")).hexdigest()
         return {
             "plugin_id": plugin_id,
             "name": data["name"].strip(),
             "version": data["version"].strip(),
             "description": data["description"].strip(),
             "requested_permissions": sorted(requested),
-            "manifest_sha256": hashlib.sha256(raw_manifest).hexdigest(),
+            "manifest_sha256": fingerprint,
+            "module_available": module_path is not None,
+            "module_sha256": actual_digest or None,
+            "_module_path": module_path,
+            "_folder": folder,
+        }
+
+    def _public_record(self, manifest: dict[str, Any], grants: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        stored = grants.get(manifest["plugin_id"], {})
+        if stored.get("manifest_sha256") != manifest["manifest_sha256"]:
+            stored = {}
+        granted = sorted(set(stored.get("permissions", [])) & set(manifest["requested_permissions"]))
+        missing = sorted(set(manifest["requested_permissions"]) - set(granted))
+        unsupported = sorted(set(manifest["requested_permissions"]) - _EXECUTABLE_PERMISSIONS)
+        if not manifest["module_available"]:
+            execution = "metadata_only"
+        elif unsupported:
+            execution = "unsupported_capabilities"
+        elif "compute" not in granted:
+            execution = "permission_required"
+        elif not self._worker_available():
+            execution = "runtime_missing"
+        else:
+            execution = "ready"
+        return {
+            **{key: value for key, value in manifest.items() if not key.startswith("_")},
+            "granted_permissions": granted,
+            "missing_permissions": missing,
+            "status": "permissions_required" if missing else "registered",
+            "execution": execution,
         }
 
     def discover(self) -> dict[str, Any]:
-        """List valid declarative manifests and invalid entries without executing plugin code."""
+        """List validated plugin manifests without importing plugin code."""
         grants = self._load_grants()
         plugins: list[dict[str, Any]] = []
         errors: list[dict[str, str]] = []
@@ -119,39 +194,31 @@ class PluginRuntime:
         if self.plugin_dir.is_symlink() or not self.plugin_dir.is_dir():
             raise RuntimeError("Plugin directory must be a real directory, not a symlink.")
         for folder in sorted(self.plugin_dir.iterdir(), key=lambda item: item.name.lower()):
-            if folder.name.startswith("."):
-                continue
-            if not folder.is_dir():
+            if folder.name.startswith(".") or not folder.is_dir():
                 continue
             try:
                 manifest = self._manifest(folder)
-                stored = grants.get(manifest["plugin_id"], {})
-                if stored.get("manifest_sha256") != manifest["manifest_sha256"]:
-                    stored = {}
-                granted = sorted(set(stored.get("permissions", [])) & set(manifest["requested_permissions"]))
-                missing = sorted(set(manifest["requested_permissions"]) - set(granted))
-                plugins.append({
-                    **manifest,
-                    "granted_permissions": granted,
-                    "missing_permissions": missing,
-                    "status": "permissions_required" if missing else "registered",
-                    "execution": "disabled_until_isolated_runtime",
-                })
-            except ValueError as exc:
+                plugins.append(self._public_record(manifest, grants))
+            except (ValueError, OSError) as exc:
                 errors.append({"entry": folder.name[:80], "error": str(exc)[:240]})
-        return {"plugins": plugins, "errors": errors, "execution_enabled": False}
+        return {
+            "plugins": plugins,
+            "errors": errors,
+            "execution_enabled": any(item["execution"] == "ready" for item in plugins),
+        }
 
     def grant(self, plugin_id: str, permissions: list[str]) -> dict[str, Any]:
-        """Add explicitly approved permissions for one valid manifest."""
+        """Persist an explicit permission grant bound to the exact manifest and module digest."""
         if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
             raise ValueError("Invalid plugin identifier.")
-        record = next(
-            (item for item in self.discover()["plugins"] if item["plugin_id"] == plugin_id),
+        manifest = next(
+            (self._manifest(folder) for folder in self.plugin_dir.iterdir()
+             if folder.name == plugin_id and folder.is_dir()),
             None,
         )
-        if record is None:
+        if manifest is None:
             raise ValueError("No valid plugin manifest found for that identifier.")
-        requested = set(record["requested_permissions"])
+        requested = set(manifest["requested_permissions"])
         if not isinstance(permissions, list) or any(not isinstance(item, str) for item in permissions):
             raise ValueError("Permissions must be a list of strings.")
         chosen = set(permissions)
@@ -159,16 +226,20 @@ class PluginRuntime:
             raise ValueError("Grant only non-empty permissions declared by this plugin.")
         grants = self._load_grants()
         stored = grants.get(plugin_id, {})
-        existing = stored.get("permissions", []) if stored.get("manifest_sha256") == record["manifest_sha256"] else []
+        existing = stored.get("permissions", []) if stored.get("manifest_sha256") == manifest["manifest_sha256"] else []
         grants[plugin_id] = {
-            "manifest_sha256": record["manifest_sha256"],
+            "manifest_sha256": manifest["manifest_sha256"],
             "permissions": sorted(set(existing) | chosen),
         }
         self._save_grants(grants)
-        return {"plugin_id": plugin_id, "granted_permissions": grants[plugin_id]["permissions"], "execution_enabled": False}
+        return {
+            "plugin_id": plugin_id,
+            "granted_permissions": grants[plugin_id]["permissions"],
+            "execution": self._public_record(manifest, grants)["execution"],
+        }
 
     def revoke(self, plugin_id: str, permissions: list[str] | None = None) -> dict[str, Any]:
-        """Revoke selected permissions, or all permissions when the list is omitted."""
+        """Revoke selected permissions, or all permissions when omitted."""
         if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
             raise ValueError("Invalid plugin identifier.")
         grants = self._load_grants()
@@ -178,10 +249,7 @@ class PluginRuntime:
             raise ValueError("Permissions must be a list of strings.")
         remaining = current - set(permissions or current)
         if remaining:
-            grants[plugin_id] = {
-                "manifest_sha256": stored["manifest_sha256"],
-                "permissions": sorted(remaining),
-            }
+            grants[plugin_id] = {"manifest_sha256": stored["manifest_sha256"], "permissions": sorted(remaining)}
         else:
             grants.pop(plugin_id, None)
         self._save_grants(grants)
@@ -190,9 +258,66 @@ class PluginRuntime:
     def _save_grants(self, grants: dict[str, dict[str, Any]]) -> None:
         self.grants_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.grants_path.with_suffix(self.grants_path.suffix + ".tmp")
-        payload = json.dumps(grants, ensure_ascii=True, indent=2) + "\n"
-        temporary.write_text(payload, encoding="utf-8")
+        temporary.write_text(json.dumps(grants, ensure_ascii=True, indent=2) + "\\n", encoding="utf-8")
         temporary.replace(self.grants_path)
 
-
-__all__ = ["PluginRuntime"]
+    def run(self, plugin_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Run one WASI plugin request in a disposable, capability-free worker process."""
+        if not isinstance(payload, dict):
+            raise ValueError("Plugin input must be a JSON object.")
+        try:
+            request = json.dumps(payload, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Plugin input must contain JSON-compatible values.") from exc
+        if len(request) > _MAX_INPUT_BYTES:
+            raise ValueError("Plugin input exceeds the 16 KB limit.")
+        folder = self.plugin_dir / plugin_id
+        manifest = self._manifest(folder)
+        record = self._public_record(manifest, self._load_grants())
+        if record["execution"] != "ready":
+            raise PermissionError(f"Plugin is not executable: {record['execution']}.")
+        worker = Path(__file__).with_name("plugin_worker.py")
+        module_path = manifest["_module_path"]
+        if not worker.is_file() or module_path is None:
+            raise RuntimeError("Plugin worker or WASM module is missing.")
+        with tempfile.TemporaryDirectory(prefix="ultron-plugin-") as temp_name:
+            temp = Path(temp_name)
+            input_path, output_path, error_path = temp / "input.json", temp / "output.json", temp / "stderr.txt"
+            input_path.write_bytes(request)
+            env = {
+                "PATH": os.environ.get("PATH", ""),
+                "PYTHONNOUSERSITE": "1",
+                "PYTHONHASHSEED": "0",
+            }
+            for key in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP"):
+                if os.environ.get(key):
+                    env[key] = os.environ[key]
+            command = [
+                sys.executable, "-I", str(worker), str(module_path),
+                str(input_path), str(output_path), str(error_path), str(_FUEL_LIMIT),
+            ]
+            try:
+                completed = subprocess.run(
+                    command,
+                    cwd=temp,
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=_RUN_TIMEOUT_SEC,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise TimeoutError("Plugin exceeded the 12-second worker timeout and was terminated.") from exc
+            if completed.returncode != 0:
+                detail = error_path.read_text(encoding="utf-8", errors="replace")[:1200] if error_path.exists() else ""
+                raise RuntimeError("WASI plugin failed: " + (detail or f"worker exit {completed.returncode}"))
+            if not output_path.is_file() or output_path.stat().st_size > _MAX_OUTPUT_BYTES:
+                raise RuntimeError("WASI plugin returned no output or exceeded the 16 KB output limit.")
+            try:
+                result = json.loads(output_path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                raise RuntimeError("WASI plugin must return one valid JSON response.") from exc
+            if not isinstance(result, dict):
+                raise RuntimeError("WASI plugin response must be a JSON object.")
+            return {"plugin_id": plugin_id, "result": result, "sandbox": "wasi-no-preopens-no-network"}
