@@ -1,96 +1,103 @@
-# ULTRON Privacy-First Model and Data Policy
+# ULTRON Cloud/Local Model and Data Policy
 
-## User promise
+## Product promise
 
-ULTRON's default mode is **strict local**: model inference, voice processing, vision, embeddings, memory, mission history and automation run on the user's computer. ULTRON does not send prompts, files, screenshots, microphone audio, memories or logs to a remote AI provider in this mode.
+ULTRON provides one unified internal model API. Users configure provider credentials once; ULTRON selects enabled providers and models according to task fit, availability, quota state, privacy settings and a hard zero-spend policy.
 
-This is a design target for the next release. Existing branches currently contain cloud-provider configuration and must be updated and tested before this promise is advertised as implemented.
+Cloud models are the primary route for demanding coding, reasoning, research and brainstorming when an eligible free tier is available. Local models remain available for offline use, private/local-only sessions and fallback.
 
-## Cost policy
+This is a target until runtime enforcement and tests are implemented. Do not advertise guarantees that have not been verified.
 
-- No paid inference APIs, subscriptions, API credits or mandatory hosted services.
-- Local model inference has no per-token/API fee. The user still pays for hardware, electricity, storage and initial downloads.
-- Model weights, runtimes and dependencies must be checked for exact license terms; free download does not mean unrestricted use.
-- Cloud free tiers are not considered an acceptable default: quotas can change, content may be retained or used under provider terms, and free usage can require sending private data off-device.
-- If local hardware cannot run a chosen model, ULTRON should offer a smaller local model or deterministic reduced-capability mode—not silently use cloud.
+## Cost policy: hard zero-spend
 
-## Strict-local enforcement
+- ULTRON_MAX_SPEND=0 is a hard policy, not a preference.
+- Never call paid models, paid endpoints, paid fallback routes or automatic upgrades.
+- Never buy credits, subscribe or incur charges automatically.
+- Only use models/endpoints whose free eligibility is explicitly verified for the configured account and current provider terms.
+- Free tiers have finite quotas, rate limits and changing availability. Obey account-level limits.
+- Do not rotate accounts, keys, identities or organizations to evade quotas or provider restrictions.
+- When eligible free routes are exhausted, queue/wait for reset or offer local fallback. Do not claim unlimited inference.
+- Catalog entries record provider, model ID, free eligibility, verification time, terms URL, modalities, context limits and known quota metadata.
 
-A single policy gate must be consulted by every network-capable model and data path, not only the main chat router.
+## Unified gateway
 
-Strict-local must block:
-- Cloud chat and reasoning providers.
-- Cloud vision and screenshot uploads.
-- Cloud speech-to-text, text-to-speech and real-time audio streams.
-- Remote embeddings, rerankers and vector databases.
-- Automatic provider failover.
-- Telemetry, analytics, crash uploads and remote diagnostics.
-- Unapproved remote browser, plugin and companion actions.
+All model-backed features call one internal gateway. Provider-specific SDKs and HTTP clients belong only inside adapters.
 
-Allow explicit user-initiated operations such as downloading a model or updating the application. Display destination and purpose before transfer. Once downloaded, model execution should work offline.
+Normalize completion/streaming responses, provider/model identity, usage metadata, rate-limit/reset hints, timeouts, quota exhaustion and policy-blocked errors.
 
-## Data classification
+No chat, agent, coding, research, vision, speech, embedding or tool-planning feature may bypass the gateway.
 
-| Class | Examples | Default handling |
-|---|---|---|
-| Public | Public webpages, public documentation | Local processing; external content remains untrusted |
-| Personal | Preferences, reminders, user facts | Local storage with OS protections; user review/delete |
-| Project | Source code, documents, build logs | Project-scoped local storage; never sent to cloud by default |
-| Sensitive | Screenshots, microphone audio, private documents | Ephemeral processing unless explicitly saved; local only |
-| Secret | Passwords, API keys, tokens, private keys, OTPs | Never include in model context or persistent memory; redact from logs |
+## Provider and credential policy
 
-## Storage and retention requirements
+Candidate adapters: OpenRouter, Google Gemini, Groq and Ollama. Availability, terms, supported models and free quotas must be re-verified before enabling.
 
-- Store data under the configured ULTRON data directory with restrictive OS file permissions.
-- Use OS-backed key protection for encryption keys where practical (Windows DPAPI; platform keychain equivalents). Do not invent a home-grown cryptographic scheme.
-- Evaluate SQLCipher or an equivalent maintained encrypted SQLite option before claiming database-at-rest encryption.
-- Keep raw audio and screenshots ephemeral by default; saving them requires an explicit action.
-- Provide memory inspection, export, correction and deletion.
-- Provide mission-history retention controls and a clear purge operation.
-- Redact credentials and sensitive values from logs, error reports and crash traces.
-- Backups must be encrypted and deletable; document whether deletion propagates to backups.
-- Do not claim data is encrypted at rest until implementation and tests prove it.
+- Users explicitly enable providers and set priority.
+- Store credentials in OS-protected local credential storage where available. .env is development-only and must be excluded from version control.
+- Keys never appear in prompts, logs, telemetry, dashboard payloads, crash reports, plugin environments or test snapshots.
+- Do not scrape credentials from browsers or other applications.
+- A model is not considered free based only on its name.
 
-## Model supply chain
+## Routing and failover
 
-For each local model record:
-- Publisher and exact model identifier/revision.
-- License URL and reviewed license summary.
-- SHA-256 or publisher-provided integrity metadata.
-- Download origin and date.
-- Required runtime and minimum hardware.
-- Known limitations and intended capabilities.
+- Route by task: general conversation, coding, advanced reasoning, brainstorming, research, vision, speech or embeddings.
+- Filter by provider enablement, free eligibility, capability, context limits, quota state and data policy.
+- Rank eligible routes by task quality, reliability, latency and user priority.
+- On rate limits, parse reset hints, apply cooldowns and try the next eligible route.
+- Retry only safe, idempotent inference requests. Never replay external tool actions.
+- Preserve conversation context while respecting provider limits.
+- Display model/provider changes in the activity log.
+- If no route remains, queue/wait or offer local fallback. Never silently switch to paid inference.
 
-Reject unknown or changed artifacts until re-reviewed. Model outputs are untrusted and cannot modify policy, permissions or system configuration.
+## Privacy and data classification
 
-## UI and consent
+Cloud inference transmits submitted prompts and attached context to the selected provider. A free tier does not automatically mean private, confidential or zero-retention.
 
-- Visible microphone/camera/screen-capture indicators.
-- Separate controls for microphone, camera, screen capture, network access and remote provider access.
-- Privacy shutdown stops capture and prevents queued media from being uploaded.
-- Show a clear local/remote indicator beside every model session.
-- Remote mode, if introduced, requires per-session disclosure of provider, model, data categories, retention caveat and destination.
-- No hidden telemetry or silent cloud fallback.
+Modes:
+- cloud_free_first: use enabled, verified free cloud routes under the spend guard.
+- ask_before_cloud: request consent before sending prompts or attachments to a cloud provider.
+- local_only: block all remote model inference.
 
-## Privacy test gates
+Data rules:
+- Public data may use cloud under the selected mode.
+- Personal and private project data require clear disclosure and appropriate consent.
+- Sensitive data is local-only by default; scoped overrides require explicit user action.
+- Secrets (passwords, API keys, private keys, OTPs and session tokens) are excluded/redacted and never placed in model context.
+- Users can exclude folders, files, tools and memory categories from cloud context.
+- Show provider, model, data categories and attachments before first use and whenever destination/scope changes.
+- Do not label providers private without verifying current contractual and technical terms.
+- Memory and mission history remain local unless explicitly exported.
 
-1. Unit tests for the central policy gate across chat, vision, speech, embeddings, tools and fallback.
-2. Integration tests with mock HTTP servers asserting no external calls in strict-local mode.
-3. Network-egress test on CI or a controlled test host for all privacy-sensitive processes.
-4. Secret-redaction tests for logs, exceptions, mission artifacts and diagnostics.
-5. Retention/deletion tests covering primary records, embeddings, indexes and backups.
-6. Offline smoke test after dependencies and models have been installed.
-7. A documented data-flow inventory reviewed for every new integration.
+## Other network paths
 
-## Incident response
+- Telemetry, analytics, crash uploads and remote diagnostics are off by default.
+- local_only blocks remote chat, vision, speech, embeddings, rerankers and model failover.
+- Model downloads and application updates are separate user-initiated transfers with destination/purpose disclosure.
+- Browser access is distinct from model inference and remains subject to Guardian Core.
+- No provider can grant itself access to local files, tools, desktop control or secrets.
 
-If data is sent to a remote provider unexpectedly:
-1. Stop network-capable model sessions and disable integrations.
-2. Preserve local logs with secrets redacted.
-3. Identify affected data categories, provider, request path and time window.
-4. Inform the user with known facts and uncertainties.
-5. Add a regression test before re-enabling the affected path.
+## Security boundary
 
-## Current implementation status
+Guardian Core is independent of model output. Model text, provider responses, tool suggestions and retrieved web content are untrusted input.
 
-The current codebase has local Ollama support and local SQLite memory, but its example environment currently defaults chat to a cloud provider and documents free cloud tiers. Therefore this document describes the required policy, not a claim that the current branch already enforces it. The first implementation task is to make strict-local the default and add end-to-end no-egress tests.
+- Models cannot change provider allowlists, spend limits, privacy mode or approval rules.
+- Models cannot approve their own tool calls.
+- Every consequential tool action requires existing permission and approval checks.
+- Provider credentials are never passed to plugins or child agents.
+- Restrict model adapter egress to configured provider endpoints where practical.
+
+## Required verification
+
+- Paid/unknown model is rejected before network access.
+- Zero-spend policy holds even if a paid API key is configured.
+- Rate-limit response rotates only to another enabled, verified free route.
+- Provider reset metadata and account-level limits are respected.
+- Exhausted free routes never attempt paid fallback.
+- local_only produces zero model-provider egress.
+- Sensitive/secret data is blocked or redacted before cloud transmission.
+- Credentials are absent from logs, prompts, telemetry and dashboard responses.
+- Provider/model switches and data-sharing disclosures are visible.
+- Tests cover timeout, 401, 403, 429, 5xx and ambiguous request failures.
+
+## User-facing truth
+
+ULTRON can make model availability feel smoother by routing among multiple legitimate free tiers. It cannot create unlimited free quota. If all providers exhaust their limits, ULTRON must wait, queue or use an explicitly selected local model.
