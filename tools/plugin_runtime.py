@@ -172,6 +172,8 @@ class PluginRuntime:
             execution = "unsupported_capabilities"
         elif "compute" not in granted:
             execution = "permission_required"
+        elif os.getenv("ULTRON_PLUGINS_ENABLED", "false").strip().lower() not in {"1", "true", "yes", "on"}:
+            execution = "disabled_by_configuration"
         elif not self._worker_available():
             execution = "runtime_missing"
         else:
