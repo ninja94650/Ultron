@@ -31,7 +31,6 @@ class LLMGatewayTests(unittest.TestCase):
             "ASSISTANT_PROVIDER": "cloud",
             "ULTRON_PRIVACY_MODE": "cloud_free_first",
             "ULTRON_MAX_SPEND": "0",
-            "ULTRON_ALLOW_LOCAL_FALLBACK": "false",
             "ULTRON_PROVIDER_ORDER": "openrouter,gemini,groq,cloud",
         }
         defaults.update(values)
@@ -123,7 +122,7 @@ class LLMGatewayTests(unittest.TestCase):
             self.assertEqual(llm_gateway.LLMGateway().route_candidates(), [])
 
     def test_cloud_only_route_uses_only_cloud_providers(self) -> None:
-        with self._env(OPENROUTER_API_KEY="test-key", ULTRON_ALLOW_LOCAL_FALLBACK="true"):
+        with self._env(OPENROUTER_API_KEY="test-key"):
             gateway = llm_gateway.LLMGateway()
             routes = gateway.route_candidates(route_mode="cloud_only")
             self.assertTrue(routes)
@@ -149,7 +148,6 @@ class LLMGatewayTests(unittest.TestCase):
         with self._env(
             OPENROUTER_API_KEY="test-key",
             ULTRON_PRIVACY_MODE="ask_before_cloud",
-            ULTRON_ALLOW_LOCAL_FALLBACK="false",
         ):
             gateway = llm_gateway.LLMGateway()
             self.assertEqual(gateway.route_candidates(route_mode="cloud_only"), [])
