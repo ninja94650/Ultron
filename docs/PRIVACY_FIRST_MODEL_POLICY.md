@@ -4,7 +4,7 @@
 
 ULTRON provides one unified internal model API. Users configure provider credentials once; ULTRON selects enabled providers and models according to task fit, availability, quota state, privacy settings and a hard zero-spend policy.
 
-Cloud models are the primary route for demanding coding, reasoning, research and brainstorming when an eligible free tier is available. Local models remain available for offline use, private/local-only sessions and fallback.
+Cloud models are the only model route for demanding coding, reasoning, research, brainstorming and vision when an eligible free tier is available. ULTRON has no local LLM, local embedding or local model fallback.
 
 This is a target until runtime enforcement and tests are implemented. Do not advertise guarantees that have not been verified.
 
@@ -16,7 +16,7 @@ This is a target until runtime enforcement and tests are implemented. Do not adv
 - Only use models/endpoints whose free eligibility is explicitly verified for the configured account and current provider terms.
 - Free tiers have finite quotas, rate limits and changing availability. Obey account-level limits.
 - Do not rotate accounts, keys, identities or organizations to evade quotas or provider restrictions.
-- When eligible free routes are exhausted, queue/wait for reset or offer local fallback. Do not claim unlimited inference.
+- When eligible free routes are exhausted, queue/wait for reset or report that no eligible cloud model is available. Do not claim unlimited inference.
 - Catalog entries record provider, model ID, free eligibility, verification time, terms URL, modalities, context limits and known quota metadata.
 
 ## Unified gateway
@@ -29,7 +29,7 @@ No chat, agent, coding, research, vision, speech, embedding or tool-planning fea
 
 ## Provider and credential policy
 
-Candidate adapters: OpenRouter, Google Gemini, Groq and Ollama. Availability, terms, supported models and free quotas must be re-verified before enabling.
+Candidate adapters: OpenRouter, Google Gemini and Groq. No Ollama or other local inference backend is supported. Availability, terms, supported models and free quotas must be re-verified before enabling.
 
 - Users explicitly enable providers and set priority.
 - Store credentials in OS-protected local credential storage where available. .env is development-only and must be excluded from version control.
@@ -46,7 +46,7 @@ Candidate adapters: OpenRouter, Google Gemini, Groq and Ollama. Availability, te
 - Retry only safe, idempotent inference requests. Never replay external tool actions.
 - Preserve conversation context while respecting provider limits.
 - Display model/provider changes in the activity log.
-- If no route remains, queue/wait or offer local fallback. Never silently switch to paid inference.
+- If no route remains, queue/wait or report provider unavailability. Never silently switch to local or paid inference.
 
 ## Privacy and data classification
 
@@ -70,7 +70,7 @@ Data rules:
 ## Other network paths
 
 - Telemetry, analytics, crash uploads and remote diagnostics are off by default.
-- local_only blocks remote chat, vision, speech, embeddings, rerankers and model failover.
+- local_only blocks model inference; no local LLM fallback exists.
 - Model downloads and application updates are separate user-initiated transfers with destination/purpose disclosure.
 - Browser access is distinct from model inference and remains subject to Guardian Core.
 - No provider can grant itself access to local files, tools, desktop control or secrets.
