@@ -41,9 +41,11 @@ def main() -> int:
         linker = wasmtime.Linker(engine)
         linker.define_wasi()
         instance = linker.instantiate(store, module)
-        start = instance.exports(store).get("_start")
-        if start is None:
-            raise RuntimeError("WASI plugin must export the command entrypoint _start.")
+        exports = instance.exports(store)
+        try:
+            start = exports["_start"]
+        except KeyError as exc:
+            raise RuntimeError("WASI plugin must export the command entrypoint _start.") from exc
         start(store)
         return 0
     except Exception as exc:
