@@ -174,7 +174,7 @@ def analyze_png_bytes(
 
     mode = mode if mode in _MODE_INSTRUCTIONS else "general"
     prompt = _build_prompt(question, mode)
-    preference = os.getenv("VISION_PROVIDER", "auto").strip().lower()
+    preference = os.getenv("VISION_PROVIDER", "ollama").strip().lower()
     if allow_cloud is False or preference == "ollama":
         route_mode = "local_only"
     elif preference == "cloud":
