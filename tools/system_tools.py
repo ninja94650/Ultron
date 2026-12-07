@@ -532,6 +532,7 @@ def build_tools(
         {"plugin_id": "plugin identifier", "input_json": "JSON object passed to the plugin (maximum 16 KB)"},
         plugin_run,
         risky=True,
+        untrusted=True,
         required=("plugin_id",),
         approval_required=True,
     ))
