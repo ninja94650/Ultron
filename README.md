@@ -56,7 +56,7 @@ Create separate keys in [Google AI Studio](https://aistudio.google.com/apikey) a
 in `.env`. ULTRON uses one configured provider per chat by default. If only a Groq key is configured,
 Groq is used. To send a request to Groq after Gemini fails, set
 `ULTRON_ALLOW_PROVIDER_FAILOVER=true`; that sends the same chat context to a second company. ULTRON
-will not fall back to Ollama when `ASSISTANT_PROVIDER=cloud`.
+ULTRON uses only configured free cloud providers and has no local LLM fallback.
 
 For strictly free use, keep the Google project on its Free tier with billing disabled and keep Groq
 on its Free plan; do not enable billing or upgrade. Free quotas vary and requests stop when a
