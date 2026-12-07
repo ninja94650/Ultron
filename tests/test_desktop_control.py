@@ -78,6 +78,16 @@ class DesktopControllerTests(unittest.TestCase):
             self.controller.type_text(observation_id, "not-a-real-secret", "Password", "Field filled")
         self.driver.write.assert_not_called()
 
+    def test_failed_vision_does_not_issue_an_action_observation(self):
+        controller = DesktopController(
+            capture=lambda: self.before,
+            analyzer=lambda *_args: {"provider": "error", "analysis": "Screen vision failed: no local model"},
+            driver_factory=lambda: self.driver,
+        )
+        result = controller.observe()
+        self.assertIn("No action observation was issued", result)
+        self.assertNotIn("Observation ID:", result)
+
     def test_recovery_is_observe_only(self):
         result = self.controller.recover()
         self.assertIn("Observation ID:", result)
