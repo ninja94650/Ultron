@@ -6,15 +6,14 @@ Levels:
   3 — Advanced reasoning (architecture, planning, multi-step debugging)
   4 — Specialist processing (vision, coding, OCR, security analysis, research)
 
-Supports local Ollama, optional OpenAI-compatible cloud fallback, capability
-detection, circuit breakers, context-window budgeting, session reuse, and caching.
+Delegates inference to the shared cloud/local gateway and retains task classification,
+capability detection, context-window budgeting, and local response caching.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import logging
 import os
 import time
 from dataclasses import dataclass
@@ -23,9 +22,6 @@ from typing import Any
 
 from core.resource_manager import ResourceManager
 from core.llm_gateway import LLMGateway, GatewayError
-
-log = logging.getLogger(__name__)
-
 
 class IntelligenceLevel(IntEnum):
     DETERMINISTIC = 1
@@ -60,29 +56,7 @@ class ModelRouter:
 
     def __init__(self, resource_manager: ResourceManager | None = None) -> None:
         self.resources = resource_manager or ResourceManager()
-        self.provider_pref = os.getenv("ASSISTANT_PROVIDER", "auto").strip().lower()
-        self.ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434").strip()
-        self.cloud_key = os.getenv("CLOUD_API_KEY", "").strip()
-        self.cloud_url = os.getenv("CLOUD_BASE_URL", "https://api.openai.com/v1").strip()
-        self.groq_key = os.getenv("GROQ_API_KEY", "").strip()
-        self.groq_url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").strip()
-        self.allow_provider_failover = os.getenv("ULTRON_ALLOW_PROVIDER_FAILOVER", "false").strip().lower() in (
-            "1", "true", "yes", "on"
-        )
-        self.timeout = float(os.getenv("ULTRON_MODEL_TIMEOUT_SEC", "60"))
-        self.gateway = LLMGateway(timeout=self.timeout)
-
-        self.models = {
-            IntelligenceLevel.LIGHTWEIGHT: os.getenv("OLLAMA_FAST_MODEL", os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:7b-instruct")).strip(),
-            IntelligenceLevel.REASONING: os.getenv("OLLAMA_REASONING_MODEL", os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:7b-instruct")).strip(),
-            IntelligenceLevel.SPECIALIST: os.getenv("OLLAMA_CODE_MODEL", os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:7b-instruct")).strip(),
-            "vision": os.getenv("OLLAMA_VISION_MODEL", "qwen2.5vl:7b").strip(),
-            "cloud_fast": os.getenv("CLOUD_FAST_MODEL", os.getenv("CLOUD_CHAT_MODEL", "gpt-4o-mini")).strip(),
-            "cloud_reasoning": os.getenv("CLOUD_REASONING_MODEL", os.getenv("CLOUD_CHAT_MODEL", "gpt-4o-mini")).strip(),
-            "groq_chat": os.getenv("GROQ_CHAT_MODEL", "openai/gpt-oss-20b").strip(),
-        }
-        self._down_until: dict[str, float] = {}
-        self._ollama_installed_cache: list[str] | None = None
+        self.gateway = LLMGateway()
 
     # ------------------------------------------------------------------ routing
     def classify_level(
