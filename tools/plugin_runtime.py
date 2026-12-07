@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -186,13 +187,22 @@ def _run_worker_process(command: list[str], cwd: Path, env: dict[str, str]) -> s
             process.kill()
             process.wait()
             raise OSError(ctypes.get_last_error(), "Could not start contained plugin worker.")
-        try:
-            returncode = process.wait(timeout=_RUN_TIMEOUT_SEC)
-        except subprocess.TimeoutExpired as exc:
-            process.kill()
-            process.wait()
-            raise TimeoutError("Plugin exceeded the 12-second worker timeout and was terminated.") from exc
-        return subprocess.CompletedProcess(command, returncode)
+        deadline = time.monotonic() + _RUN_TIMEOUT_SEC
+        output_path = Path(command[5])
+        while process.poll() is None:
+            if output_path.is_file() and output_path.stat().st_size > _MAX_OUTPUT_BYTES:
+                process.kill()
+                process.wait()
+                raise RuntimeError("WASI plugin exceeded the 16 KB stdout limit; worker terminated.")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                process.kill()
+                process.wait()
+                raise TimeoutError("Plugin exceeded the 12-second worker timeout and was terminated.")
+            time.sleep(min(0.02, remaining))
+        if output_path.is_file() and output_path.stat().st_size > _MAX_OUTPUT_BYTES:
+            raise RuntimeError("WASI plugin exceeded the 16 KB stdout limit.")
+        return subprocess.CompletedProcess(command, process.returncode)
     finally:
         if process is not None and process.poll() is None:
             process.kill()
