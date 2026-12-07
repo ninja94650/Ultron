@@ -52,6 +52,13 @@ class DesktopControllerTests(unittest.TestCase):
             self.controller.click(observation_id, 10, 12, "A menu opens")
         self.driver.click.assert_not_called()
 
+    def test_new_observation_invalidates_previous_action_token(self):
+        previous = self.observation_id()
+        self.observation_id()
+        with self.assertRaisesRegex(ValueError, "not found"):
+            self.controller.click(previous, 10, 12, "A menu opens")
+        self.driver.click.assert_not_called()
+
     def test_out_of_bounds_click_is_rejected(self):
         observation_id = self.observation_id()
         with self.assertRaisesRegex(ValueError, "outside"):
