@@ -16,15 +16,21 @@ from typing import Any, Callable
 
 from PIL import Image, ImageChops
 
+from core.config import env_bool
 from tools.screen_vision import analyze_png_bytes, capture_monitor_png_bytes
 
 _OBSERVATION_TTL_SEC = 30
 _MAX_OBSERVATIONS = 4
 _MAX_TEXT_CHARS = 300
 _ALLOWED_HOTKEYS = {
-    "ctrl+l", "ctrl+f", "ctrl+c", "ctrl+v", "ctrl+a", "ctrl+z", "ctrl+y",
+    "ctrl+l", "ctrl+f", "ctrl+c", "ctrl+a", "ctrl+z", "ctrl+y",
     "ctrl+s", "alt+tab", "shift+tab", "tab", "esc", "backspace",
 }
+_SENSITIVE_FOCUS = __import__("re").compile(
+    r"\\b(password|passcode|one.time.code|otp|security.code|cvv|cvc|card.number|"
+    r"credit.card|debit.card|bank.account)\\b",
+    __import__("re").IGNORECASE,
+)
 
 
 @dataclass
@@ -46,7 +52,11 @@ class DesktopController:
         driver_factory: Callable[[], Any] | None = None,
     ) -> None:
         self._capture = capture or (lambda: capture_monitor_png_bytes(monitor_index=1, max_width=32768))
-        self._analyze = analyzer or analyze_png_bytes
+        self._analyze = analyzer or (
+            lambda question, png, mode: analyze_png_bytes(
+                question, png, mode, allow_cloud=env_bool("ULTRON_DESKTOP_ALLOW_CLOUD_VISION", False)
+            )
+        )
         self._driver_factory = driver_factory or self._load_driver
         self._driver: Any = None
         self._observations: dict[str, _Observation] = {}
@@ -196,6 +206,8 @@ class DesktopController:
             raise ValueError("Text must be 1–300 printable ASCII characters; multiline and control characters are blocked.")
         if not expected_focus.strip() or len(expected_focus) > 160:
             raise ValueError("Describe the visibly focused input (1–160 characters).")
+        if _SENSITIVE_FOCUS.search(expected_focus):
+            raise ValueError("Typing into password, one-time-code, or payment fields is blocked.")
         if not expected_result.strip() or len(expected_result) > 300:
             raise ValueError("Describe the expected visible result (1–300 characters).")
         with self._lock:
