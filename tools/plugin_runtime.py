@@ -98,6 +98,7 @@ def _run_worker_process(command: list[str], cwd: Path, env: dict[str, str]) -> s
     kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
     kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
     kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    kernel32.ResumeThread.argtypes = [wintypes.HANDLE]
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 
     job = kernel32.CreateJobObjectW(None, None)
@@ -121,12 +122,19 @@ def _run_worker_process(command: list[str], cwd: Path, env: dict[str, str]) -> s
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             text=True,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            creationflags=(
+                getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                | getattr(subprocess, "CREATE_SUSPENDED", 0)
+            ),
         )
         if not kernel32.AssignProcessToJobObject(job, wintypes.HANDLE(int(process._handle))):
             process.kill()
             process.wait()
             raise OSError(ctypes.get_last_error(), "Could not assign plugin worker to its Job Object; execution blocked.")
+        if kernel32.ResumeThread(wintypes.HANDLE(int(process._thread))) == 0xFFFFFFFF:
+            process.kill()
+            process.wait()
+            raise OSError(ctypes.get_last_error(), "Could not start contained plugin worker.")
         try:
             returncode = process.wait(timeout=_RUN_TIMEOUT_SEC)
         except subprocess.TimeoutExpired as exc:
