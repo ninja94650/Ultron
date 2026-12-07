@@ -6,9 +6,8 @@ Upgrades over v1
   ``security`` (exposed secrets, phishing-looking prompts, risky settings) and ``read`` (transcribe).
 * Follow-up questions reuse the last capture for a couple of minutes (``reuse_last=True``),
   so "and what about the second error?" works without re-grabbing a screen that has since changed.
-* Monitor listing, region capture, configurable provider order (``VISION_PROVIDER=ollama|auto|cloud (default ollama)``).
-  Set ``VISION_PROVIDER=ollama`` to guarantee screenshots never leave the machine.
-* Imports of mss / ollama / openai are optional, with clear error messages instead of import crashes.
+* Monitor listing, region capture and free-cloud model routing through the shared gateway.
+* Imports of mss / openai are optional, with clear error messages instead of import crashes.
 * Request timeouts, elapsed-time reporting and a short ``spoken`` summary for TTS.
 """
 
@@ -156,10 +155,6 @@ def _analyze_cloud(prompt: str, png_bytes: bytes) -> tuple[str, str]:
     return _analyze_with_gateway(prompt, png_bytes, "cloud_only")
 
 
-def _analyze_ollama(prompt: str, png_bytes: bytes) -> tuple[str, str]:
-    """Compatibility adapter; local vision still passes through the shared gateway."""
-    return _analyze_with_gateway(prompt, png_bytes, "local_only")
-
 
 def analyze_png_bytes(
     question: str,
@@ -174,13 +169,9 @@ def analyze_png_bytes(
 
     mode = mode if mode in _MODE_INSTRUCTIONS else "general"
     prompt = _build_prompt(question, mode)
-    preference = os.getenv("VISION_PROVIDER", "ollama").strip().lower()
-    if allow_cloud is False or preference == "ollama":
-        route_mode = "local_only"
-    elif preference == "cloud":
-        route_mode = "cloud_only"
-    else:
-        route_mode = "default"
+    if allow_cloud is False:
+        return _result("blocked", "Screen vision is cloud-only; cloud analysis was not authorized.", None, started)
+    route_mode = "cloud_only"
 
     encoded = base64.b64encode(png_bytes).decode("ascii")
     messages = [
@@ -217,63 +208,28 @@ def analyze_png_bytes(
 
 
 def analyze_screen(
-    question: str,
-    monitor_index: int = 1,
-    save_path: Path | None = None,
-    mode: str = "general",
-    reuse_last: bool = False,
+    question: str, monitor_index: int = 1, save_path: Path | None = None,
+    mode: str = "general", reuse_last: bool = False,
     region: tuple[int, int, int, int] | None = None,
 ) -> dict[str, Any]:
-    """Capture or reuse a frame and try only policy-eligible gateway routes."""
+    """Capture or reuse a frame and analyse it through free cloud providers only."""
     started = time.monotonic()
     mode = mode if mode in _MODE_INSTRUCTIONS else "general"
-
     png_bytes: bytes | None = None
     if reuse_last:
         with _last_lock:
             captured_at = float(_last_capture.get("ts", 0.0))
             if _last_capture.get("png") is not None and (time.monotonic() - captured_at) < _LAST_CAPTURE_TTL_SEC:
                 png_bytes = _last_capture["png"]
-
     if png_bytes is None:
         try:
-            png_bytes = capture_monitor_png_bytes(
-                monitor_index=monitor_index,
-                save_path=save_path,
-                region=region,
-            )
+            png_bytes = capture_monitor_png_bytes(monitor_index=monitor_index, save_path=save_path, region=region)
         except Exception as exc:
             return _result("error", f"Screen vision failed: could not capture the screen ({exc}).", save_path, started)
         with _last_lock:
             _last_capture["png"] = png_bytes
             _last_capture["ts"] = time.monotonic()
-
-    prompt = _build_prompt(question, mode)
-    preference = os.getenv("VISION_PROVIDER", "ollama").strip().lower()
-    cloud_ready = any(
-        os.getenv(key, "").strip()
-        for key in ("OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GROQ_API_KEY", "CLOUD_API_KEY")
-    )
-    if preference == "ollama":
-        order = [("ollama", _analyze_ollama)]
-    elif preference == "cloud":
-        order = [("cloud", _analyze_cloud)]
-    elif cloud_ready:
-        order = [("cloud", _analyze_cloud), ("ollama", _analyze_ollama)]
-    else:
-        order = [("ollama", _analyze_ollama)]
-
-    errors: list[str] = []
-    for name, analyzer in order:
-        try:
-            provider, analysis = analyzer(prompt, png_bytes)
-            if analysis.strip():
-                result = _result(provider, analysis, save_path, started)
-                result["elapsed_sec"] = round(time.monotonic() - started, 2)
-                return result
-            errors.append(f"{name}: empty response")
-        except Exception as exc:
-            errors.append(f"{name}: {exc}")
-            log.warning("[ScreenVision] %s gateway route failed (%s).", name, type(exc).__name__)
-
-    return _result("error", f"Screen vision failed: {'; '.join(errors)}", save_path, started)
+    result = analyze_png_bytes(question, png_bytes, mode=mode, allow_cloud=True)
+    result["screenshot"] = str(save_path) if save_path else None
+    result["elapsed_sec"] = round(time.monotonic() - started, 2)
+    return result
