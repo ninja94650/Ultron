@@ -187,48 +187,36 @@ def analyze_screen(
     reuse_last: bool = False,
     region: tuple[int, int, int, int] | None = None,
 ) -> dict[str, Any]:
-    """Capture the screen (or reuse the last capture) and analyse it.
-
-    Returns ``{"provider", "screenshot", "analysis", "spoken", "elapsed_sec"}``. ``analysis`` starts with
-    ``"Screen vision failed"`` and ``provider`` is ``"error"`` when nothing could be analysed.
-    """
+    """Capture or reuse a frame, then analyse it through the unified gateway."""
     started = time.monotonic()
     mode = mode if mode in _MODE_INSTRUCTIONS else "general"
 
     png_bytes: bytes | None = None
     if reuse_last:
         with _last_lock:
-            if _last_capture["png"] is not None and (time.monotonic() - _last_capture["ts"]) < _LAST_CAPTURE_TTL_SEC:
+            captured_at = float(_last_capture.get("ts", 0.0))
+            if _last_capture.get("png") is not None and (time.monotonic() - captured_at) < _LAST_CAPTURE_TTL_SEC:
                 png_bytes = _last_capture["png"]
+
     if png_bytes is None:
         try:
-            png_bytes = capture_monitor_png_bytes(monitor_index=monitor_index, save_path=save_path, region=region)
+            png_bytes = capture_monitor_png_bytes(
+                monitor_index=monitor_index,
+                save_path=save_path,
+                region=region,
+            )
         except Exception as exc:
-            return _result("error", f"Screen vision failed: could not capture the screen ({exc})", save_path, started)
+            return _result(
+                "error",
+                f"Screen vision failed: could not capture the screen ({type(exc).__name__}).",
+                save_path,
+                started,
+            )
         with _last_lock:
             _last_capture["png"] = png_bytes
             _last_capture["ts"] = time.monotonic()
 
-    prompt = _build_prompt(question, mode)
-    pref = os.getenv("VISION_PROVIDER", "auto").strip().lower()
-    cloud_ready = OpenAI is not None and bool(os.getenv("CLOUD_API_KEY", "").strip())
-
-    if pref == "ollama":
-        order = [("ollama", _analyze_ollama)]
-    elif pref == "cloud":
-        order = [("cloud", _analyze_cloud)]
-    else:  # auto: cloud when a key is configured (v1 behaviour), local otherwise; each backs the other up
-        order = [("cloud", _analyze_cloud), ("ollama", _analyze_ollama)] if cloud_ready else [("ollama", _analyze_ollama)]
-
-    errors: list[str] = []
-    for name, fn in order:
-        try:
-            provider, text = fn(prompt, png_bytes)
-            if text.strip():
-                return _result(provider, text, save_path, started)
-            errors.append(f"{name}: empty response")
-        except Exception as exc:
-            errors.append(f"{name}: {exc}")
-            log.warning(f"[ScreenVision] {name} vision failed ({exc}).")
-
-    return _result("error", f"Screen vision failed: {'; '.join(errors)}", save_path, started)
+    result = analyze_png_bytes(question, png_bytes, mode=mode)
+    result["screenshot"] = str(save_path) if save_path else None
+    result["elapsed_sec"] = round(time.monotonic() - started, 2)
+    return result
