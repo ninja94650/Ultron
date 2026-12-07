@@ -6,6 +6,7 @@ No directories are preopened and only WASI Preview 1 imports are linked.
 from __future__ import annotations
 
 import errno
+import os
 import sys
 from pathlib import Path
 
@@ -60,8 +61,14 @@ def main() -> int:
             stderr_buffer.extend(chunk)
             return len(chunk)
 
-        wasi.stdout_custom = capture_stdout
-        wasi.stderr_custom = capture_stderr
+        if os.name == "nt":
+            # Wasmtime's Python custom-output callback crashes on some Windows hosts;
+            # use native file-backed stdout there and enforce the response cap in the parent.
+            wasi.stdout_file = str(output_path)
+            wasi.stderr_file = os.devnull
+        else:
+            wasi.stdout_custom = capture_stdout
+            wasi.stderr_custom = capture_stderr
         store.set_wasi(wasi)
         linker = wasmtime.Linker(engine)
         linker.define_wasi()
@@ -72,8 +79,9 @@ def main() -> int:
         except KeyError as exc:
             raise RuntimeError("WASI plugin must export the command entrypoint _start.") from exc
         start(store)
-        output_path.write_bytes(stdout_buffer)
-        error_path.write_bytes(stderr_buffer[:2000])
+        if os.name != "nt":
+            output_path.write_bytes(stdout_buffer)
+            error_path.write_bytes(stderr_buffer[:2000])
         return 0
     except Exception as exc:
         try:
