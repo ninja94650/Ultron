@@ -126,6 +126,11 @@ class BrowserController:
             page = context.new_page()
             page.set_default_timeout(8000)
             page.route("**/*", self._route_request)
+            # WebSocket traffic bypasses ordinary HTTP routing; disable it entirely.
+            page.route_web_socket(
+                "**/*",
+                lambda websocket: websocket.close(code=1008, reason="WebSockets are disabled by ULTRON policy"),
+            )
             page.on("download", lambda download: download.cancel())
             page.on("popup", lambda popup: popup.close())
             session_id = secrets.token_urlsafe(18)
