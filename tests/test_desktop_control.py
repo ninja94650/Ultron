@@ -72,6 +72,12 @@ class DesktopControllerTests(unittest.TestCase):
             self.controller.type_text(observation_id, "नमस्ते", "Search field", "Text appears")
         self.driver.write.assert_not_called()
 
+    def test_sensitive_focus_fields_are_blocked(self):
+        observation_id = self.observation_id()
+        with self.assertRaisesRegex(ValueError, "password"):
+            self.controller.type_text(observation_id, "not-a-real-secret", "Password", "Field filled")
+        self.driver.write.assert_not_called()
+
     def test_recovery_is_observe_only(self):
         result = self.controller.recover()
         self.assertIn("Observation ID:", result)
