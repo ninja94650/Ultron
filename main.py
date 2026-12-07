@@ -32,6 +32,7 @@ from tools.skills_manager import SkillsManager
 from tools.system_tools import build_tools
 from tools.workspace_writer import WorkspaceWriter
 from triggers.clap_listener import DoubleClapListener
+from triggers.holo_web import HolographicWebServer
 from triggers.tray_ui import MemoryFilterKind, UltronDesktopUI
 from voice.tts_engine import UltronVoiceEngine
 
@@ -131,7 +132,7 @@ def main(argv: list[str] | None = None) -> None:
         os.environ["VOICE_ENABLED"] = "false"
 
     h = honorific()
-    app = SimpleNamespace(ui=None, listener=None, assistant=None)  # late-bound collaborators
+    app = SimpleNamespace(ui=None, listener=None, assistant=None, holo_server=None)  # late-bound collaborators
 
     # ---- HUD orb state: speaking > thinking > listening > idle --------------------------------
     flags = {"speaking": False, "listening": False, "inflight": 0}
@@ -422,12 +423,21 @@ def main(argv: list[str] | None = None) -> None:
     def get_live_telemetry() -> dict:
         snap = sentinel.snapshot()
         res_snap = getattr(getattr(router, "resources", None), "snapshot", lambda: None)()
+        with flag_lock:
+            state = (
+                "speaking" if flags["speaking"] else
+                "thinking" if flags["inflight"] > 0 else
+                "listening" if flags["listening"] else "idle"
+            )
         return {
+            "state": state,
             "cpu_percent": snap.cpu_percent,
             "ram_percent": snap.mem_percent,
             "disk_free_gb": getattr(res_snap, "disk_free_gb", None),
             "active_tasks": getattr(res_snap, "active_tasks", 0),
             "loaded_models": getattr(res_snap, "loaded_models", 0),
+            "mic_muted": bool(getattr(app.listener, "_paused", False)),
+            "sentinel": sentinel.enabled,
         }
 
     # ---- UI + listener ------------------------------------------------------------------------
@@ -465,7 +475,42 @@ def main(argv: list[str] | None = None) -> None:
     )
     app.listener = clap_listener
 
+    # Optional paired web HUD. LAN exposure requires a second explicit opt-in.
+    if env_bool("ULTRON_HOLO_WEB_ENABLED", False):
+        holo_host = os.getenv("ULTRON_HOLO_WEB_HOST", "127.0.0.1").strip() or "127.0.0.1"
+        loopback_hosts = {"127.0.0.1", "localhost", "::1"}
+        if holo_host not in loopback_hosts and not env_bool("ULTRON_HOLO_WEB_ALLOW_LAN", False):
+            raise RuntimeError("LAN hologram access requires ULTRON_HOLO_WEB_ALLOW_LAN=true.")
+        holo_port = int(os.getenv("ULTRON_HOLO_WEB_PORT", "8765"))
+
+        def handle_holo_action(action: str) -> dict:
+            # Remote controls are deliberately limited to stopping voice and muting the microphone.
+            stop_live_voice()
+            if app.listener is not None:
+                app.listener.set_paused(True)
+            if app.ui is not None:
+                app.ui.hud_message("alert", f"Remote {action.replace('_', ' ')}: voice stopped and microphone muted.")
+                app.ui.hud_state("critical" if action == "emergency_stop" else "idle")
+            return {
+                "ok": True,
+                "action": action,
+                "message": "Voice stopped and microphone muted. Existing background missions are not cancelled.",
+            }
+
+        app.holo_server = HolographicWebServer(
+            get_telemetry=get_live_telemetry,
+            on_action=handle_holo_action,
+            host=holo_host,
+            port=holo_port,
+        )
+        app.holo_server.start()
+        pairing = app.holo_server.pairing_info()
+        print("ULTRON hologram dashboard: " + (pairing["lan_hint"] if holo_host not in loopback_hosts else pairing["url"]))
+
     def shutdown() -> None:
+        if app.holo_server is not None:
+            app.holo_server.stop()
+            app.holo_server = None
         stop_live_voice()
         clap_listener.stop()
         scheduler.stop()
