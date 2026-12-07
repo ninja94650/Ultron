@@ -126,7 +126,7 @@ class LLMGateway:
         default_base: str, model_names: tuple[str, ...], default_model: str = "",
     ) -> ProviderRoute | None:
         key = self._first_env(*key_names)
-        model = self._first_env(*model_names) or default_model
+        model = default_model or self._first_env(*model_names)
         if not key or not model or not self._model_is_free(provider, model):
             return None
         base_url = os.getenv(base_name, default_base).strip() or default_base
