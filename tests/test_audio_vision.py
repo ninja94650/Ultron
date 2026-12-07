@@ -101,52 +101,66 @@ class TextHelpers(unittest.TestCase):
 
 class VisionTests(unittest.TestCase):
     def setUp(self):
-        for k in ("CLOUD_API_KEY", "VISION_PROVIDER"): os.environ.pop(k, None)
+        for key in ("OPENROUTER_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "CLOUD_API_KEY", "VISION_PROVIDER"):
+            os.environ.pop(key, None)
         import tools.screen_vision as sv
-        self.sv = sv; sv._last_capture.update(png=None, ts=0.0)
+        self.sv = sv
+        sv._last_capture.update(png=None, ts=0.0)
         self.captures = 0
-        def fake_capture(**kw): self.captures += 1; return b"PNG-%d" % self.captures
+        def fake_capture(**kw):
+            self.captures += 1
+            return b"PNG-%d" % self.captures
         sv.capture_monitor_png_bytes = fake_capture
-    def test_ollama_default_and_modes(self):
-        seen = {}
-        def fake_ollama(prompt, png): seen.update(prompt=prompt, png=png); return "ollama:test", "A KeyError is shown. Fix the key. Extra."
-        self.sv._analyze_ollama = fake_ollama
-        r = self.sv.analyze_screen("why?", mode="debug")
-        self.assertEqual(r["provider"], "ollama:test"); self.assertIn("root cause", seen["prompt"])
-        self.assertEqual(r["spoken"], "A KeyError is shown. Fix the key.")
-    def test_reuse_last_capture(self):
-        self.sv._analyze_ollama = lambda p, b: ("o", b.decode())
-        first = self.sv.analyze_screen("a")["analysis"]; again = self.sv.analyze_screen("b", reuse_last=True)["analysis"]
-        fresh = self.sv.analyze_screen("c")["analysis"]
-        self.assertEqual(first, again); self.assertNotEqual(first, fresh); self.assertEqual(self.captures, 2)
-    def test_cloud_failure_falls_back_to_local_and_total_failure_reports_error(self):
-        os.environ["CLOUD_API_KEY"] = "k"; os.environ["VISION_PROVIDER"] = "auto"; self.sv.OpenAI = object
-        def bad_cloud(p, b): raise RuntimeError("quota")
-        self.sv._analyze_cloud = bad_cloud; self.sv._analyze_ollama = lambda p, b: ("ollama:x", "local worked")
-        self.assertEqual(self.sv.analyze_screen("q")["provider"], "ollama:x")
-        def bad_local(p, b): raise RuntimeError("offline")
-        self.sv._analyze_ollama = bad_local
-        r = self.sv.analyze_screen("q"); self.assertEqual(r["provider"], "error"); self.assertIn("quota", r["analysis"]); self.assertIn("offline", r["analysis"])
-        os.environ.pop("CLOUD_API_KEY"); os.environ.pop("VISION_PROVIDER", None)
-    def test_ollama_only_mode_never_touches_cloud(self):
-        os.environ.update(CLOUD_API_KEY="k", VISION_PROVIDER="ollama"); self.sv.OpenAI = object
-        self.sv._analyze_cloud = lambda p, b: (_ for _ in ()).throw(AssertionError("cloud must not be called"))
-        self.sv._analyze_ollama = lambda p, b: ("ollama:x", "ok")
-        self.assertEqual(self.sv.analyze_screen("q")["provider"], "ollama:x")
-        os.environ.pop("CLOUD_API_KEY"); os.environ.pop("VISION_PROVIDER")
 
-    def test_screen_vision_defaults_local_even_with_cloud_key(self):
-        os.environ["CLOUD_API_KEY"] = "k"
-        self.sv._analyze_cloud = lambda p, b: (_ for _ in ()).throw(AssertionError("cloud must stay off by default"))
-        self.sv._analyze_ollama = lambda p, b: ("ollama:local", "private result")
-        result = self.sv.analyze_screen("q")
-        self.assertEqual(result["provider"], "ollama:local")
-        os.environ.pop("CLOUD_API_KEY", None)
+    def test_screen_analysis_uses_cloud_only_gateway(self):
+        from unittest.mock import patch
+        seen = {}
+        def fake_complete(instance, messages, **kwargs):
+            seen["route_mode"] = kwargs["route_mode"]
+            seen["needs_vision"] = kwargs["needs_vision"]
+            return {"provider": "openrouter", "model": "vision-free", "content": "A KeyError is shown. Fix the key."}
+        with patch.object(self.sv.LLMGateway, "complete", fake_complete):
+            result = self.sv.analyze_screen("why?", mode="debug")
+        self.assertEqual(seen, {"route_mode": "cloud_only", "needs_vision": True})
+        self.assertEqual(result["provider"], "openrouter:vision-free")
+        self.assertIn("KeyError", result["analysis"])
+
+    def test_reuse_last_capture(self):
+        from unittest.mock import patch
+        calls = []
+        def fake_complete(instance, messages, **kwargs):
+            calls.append(messages)
+            return {"provider": "cloud", "model": "vision-free", "content": "ok"}
+        with patch.object(self.sv.LLMGateway, "complete", fake_complete):
+            first = self.sv.analyze_screen("a")["analysis"]
+            again = self.sv.analyze_screen("b", reuse_last=True)["analysis"]
+            self.sv.analyze_screen("c")
+        self.assertEqual(first, again)
+        self.assertEqual(self.captures, 2)
+        self.assertEqual(len(calls), 3)
+
+    def test_cloud_failure_reports_error_without_local_fallback(self):
+        from unittest.mock import patch
+        def fail(instance, messages, **kwargs):
+            raise self.sv.GatewayError("No eligible free cloud model is available.")
+        with patch.object(self.sv.LLMGateway, "complete", fail):
+            result = self.sv.analyze_screen("q")
+        self.assertEqual(result["provider"], "error")
+        self.assertIn("No eligible free cloud model", result["analysis"])
+
+    def test_explicit_cloud_denial_blocks_screen_analysis(self):
+        from unittest.mock import patch
+        with patch.object(self.sv.LLMGateway, "complete", side_effect=AssertionError("must not call cloud")):
+            result = self.sv.analyze_png_bytes("q", b"image", allow_cloud=False)
+        self.assertEqual(result["provider"], "blocked")
 
     def test_capture_failure_is_reported(self):
-        def boom(**kw): raise RuntimeError("no display")
+        def boom(**kw):
+            raise RuntimeError("no display")
         self.sv.capture_monitor_png_bytes = boom
-        r = self.sv.analyze_screen("q"); self.assertEqual(r["provider"], "error"); self.assertIn("no display", r["analysis"])
+        result = self.sv.analyze_screen("q")
+        self.assertEqual(result["provider"], "error")
+        self.assertIn("no display", result["analysis"])
 
 
 if __name__ == "__main__":
