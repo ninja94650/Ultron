@@ -38,7 +38,7 @@ class PluginRuntime:
     def allowed_permissions() -> set[str]:
         return set(_ALLOWED_PERMISSIONS)
 
-    def _load_grants(self) -> dict[str, list[str]]:
+    def _load_grants(self) -> dict[str, dict[str, Any]]:
         if not self.grants_path.exists():
             return {}
         try:
@@ -47,7 +47,7 @@ class PluginRuntime:
             raise RuntimeError("Plugin permission store is unreadable; refusing to modify grants.") from exc
         if not isinstance(data, dict):
             raise RuntimeError("Plugin permission store has an invalid structure.")
-        clean: dict[str, list[str]] = {}
+        clean: dict[str, dict[str, Any]] = {}
         for plugin_id, permissions in data.items():
             if not _PLUGIN_ID.fullmatch(str(plugin_id)) or not isinstance(permissions, dict):
                 raise RuntimeError("Plugin permission store contains invalid entries.")
@@ -186,7 +186,7 @@ class PluginRuntime:
         self._save_grants(grants)
         return {"plugin_id": plugin_id, "granted_permissions": sorted(remaining), "execution_enabled": False}
 
-    def _save_grants(self, grants: dict[str, list[str]]) -> None:
+    def _save_grants(self, grants: dict[str, dict[str, Any]]) -> None:
         self.grants_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.grants_path.with_suffix(self.grants_path.suffix + ".tmp")
         payload = json.dumps(grants, ensure_ascii=True, indent=2) + "\n"
