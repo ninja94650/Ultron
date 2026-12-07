@@ -20,6 +20,8 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
 
+from core.secret_store import get_secret
+
 try:
     from openai import OpenAI
 except ImportError:  # pragma: no cover - optional dependency in minimal installs
@@ -130,7 +132,7 @@ class LLMGateway:
         self, provider: str, key_names: tuple[str, ...], base_name: str,
         default_base: str, model_names: tuple[str, ...], default_model: str = "",
     ) -> ProviderRoute | None:
-        key = self._first_env(*key_names)
+        key = next((get_secret(name) for name in key_names if get_secret(name)), "")
         model = default_model or self._first_env(*model_names)
         if not key or not model or not self._model_is_free(provider, model):
             return None
