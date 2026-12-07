@@ -16,11 +16,13 @@ from pathlib import Path
 
 
 def main() -> int:
-    if len(sys.argv) != 6:
+    if len(sys.argv) != 7:
         return 64
     module_path, input_path, output_path, error_path = map(Path, sys.argv[1:5])
     fuel_limit = int(sys.argv[5])
-    memory_limit = 64 * 1024 * 1024
+    memory_limit = int(sys.argv[6])
+    if memory_limit < 1 or memory_limit > 64 * 1024 * 1024:
+        return 64
     try:
         if resource is not None:
             resource.setrlimit(resource.RLIMIT_FSIZE, (32 * 1024, 32 * 1024))
