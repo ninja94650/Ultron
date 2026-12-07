@@ -6,7 +6,7 @@ Upgrades over v1
   ``security`` (exposed secrets, phishing-looking prompts, risky settings) and ``read`` (transcribe).
 * Follow-up questions reuse the last capture for a couple of minutes (``reuse_last=True``),
   so "and what about the second error?" works without re-grabbing a screen that has since changed.
-* Monitor listing, region capture, configurable provider order (``VISION_PROVIDER=auto|cloud|ollama``).
+* Monitor listing, region capture, configurable provider order (``VISION_PROVIDER=ollama|auto|cloud (default ollama)``).
   Set ``VISION_PROVIDER=ollama`` to guarantee screenshots never leave the machine.
 * Imports of mss / ollama / openai are optional, with clear error messages instead of import crashes.
 * Request timeouts, elapsed-time reporting and a short ``spoken`` summary for TTS.
@@ -249,7 +249,7 @@ def analyze_screen(
             _last_capture["ts"] = time.monotonic()
 
     prompt = _build_prompt(question, mode)
-    preference = os.getenv("VISION_PROVIDER", "auto").strip().lower()
+    preference = os.getenv("VISION_PROVIDER", "ollama").strip().lower()
     cloud_ready = any(
         os.getenv(key, "").strip()
         for key in ("OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GROQ_API_KEY", "CLOUD_API_KEY")
