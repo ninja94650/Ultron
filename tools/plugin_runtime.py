@@ -399,6 +399,8 @@ class PluginRuntime:
         chosen = set(permissions)
         if not chosen or not chosen.issubset(requested):
             raise ValueError("Grant only non-empty permissions declared by this plugin.")
+        if not chosen.issubset(_EXECUTABLE_PERMISSIONS):
+            raise ValueError("Only the compute capability can currently be granted; host-resource permissions are not implemented.")
         grants = self._load_grants()
         stored = grants.get(plugin_id, {})
         existing = stored.get("permissions", []) if stored.get("manifest_sha256") == manifest["manifest_sha256"] else []
