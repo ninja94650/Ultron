@@ -155,7 +155,7 @@ class DesktopController:
             )
         return observation
 
-    def _after_action(self, before: _Observation, expected_result: str, action_name: str) -> str:
+    def _after_action(self, before: _Observation, expected_result: str, action_name: str, status: str = "ACTION SENT") -> str:
         try:
             after_png = self._capture()
             changed = self._changed_percent(before.png, after_png)
@@ -185,7 +185,7 @@ class DesktopController:
             )
         except Exception as exc:
             return (
-                f"ACTION SENT: {action_name}, but post-action verification failed: {exc}. "
+                f"{status}: {action_name}, but post-action verification failed: {exc}. "
                 "Do not repeat the action automatically. Run desktop_recover to capture the current state."
             )
 
@@ -198,8 +198,12 @@ class DesktopController:
             before = self._validate_observation(observation_id)
             if not (0 <= x < before.width and 0 <= y < before.height):
                 raise ValueError("Click coordinates are outside the observed screen.")
-            self._get_driver().click(x, y)
-            return self._after_action(before, expected_result, f"click at ({x}, {y})")
+            action_name = f"click at ({x}, {y})"
+            try:
+                self._get_driver().click(x, y)
+            except Exception as exc:
+                return self._after_action(before, expected_result, f"{action_name} (input error: {exc})", "ACTION UNCERTAIN")
+            return self._after_action(before, expected_result, action_name)
 
     def type_text(self, observation_id: str, text: str, expected_focus: str, expected_result: str) -> str:
         value = str(text)
@@ -213,8 +217,12 @@ class DesktopController:
             raise ValueError("Describe the expected visible result (1–300 characters).")
         with self._lock:
             before = self._validate_observation(observation_id)
-            self._get_driver().write(value, interval=0.015)
-            return self._after_action(before, expected_result, f"type into focused field '{expected_focus}'")
+            action_name = f"type into focused field '{expected_focus}'"
+            try:
+                self._get_driver().write(value, interval=0.015)
+            except Exception as exc:
+                return self._after_action(before, expected_result, f"{action_name} (input error: {exc})", "ACTION UNCERTAIN")
+            return self._after_action(before, expected_result, action_name)
 
     def hotkey(self, observation_id: str, combo: str, expected_result: str) -> str:
         normalized = "+".join(part.strip().lower() for part in combo.split("+"))
@@ -224,8 +232,12 @@ class DesktopController:
             raise ValueError("Describe the expected visible result (1–300 characters).")
         with self._lock:
             before = self._validate_observation(observation_id)
-            self._get_driver().hotkey(*normalized.split("+"))
-            return self._after_action(before, expected_result, f"hotkey {normalized}")
+            action_name = f"hotkey {normalized}"
+            try:
+                self._get_driver().hotkey(*normalized.split("+"))
+            except Exception as exc:
+                return self._after_action(before, expected_result, f"{action_name} (input error: {exc})", "ACTION UNCERTAIN")
+            return self._after_action(before, expected_result, action_name)
 
     def scroll(self, observation_id: str, x: int, y: int, amount: int, expected_result: str) -> str:
         if any(isinstance(value, bool) or not isinstance(value, int) for value in (x, y, amount)):
@@ -238,9 +250,13 @@ class DesktopController:
             before = self._validate_observation(observation_id)
             if not (0 <= x < before.width and 0 <= y < before.height):
                 raise ValueError("Scroll coordinates are outside the observed screen.")
-            self._get_driver().moveTo(x, y)
-            self._get_driver().scroll(amount)
-            return self._after_action(before, expected_result, f"scroll {amount} at ({x}, {y})")
+            action_name = f"scroll {amount} at ({x}, {y})"
+            try:
+                self._get_driver().moveTo(x, y)
+                self._get_driver().scroll(amount)
+            except Exception as exc:
+                return self._after_action(before, expected_result, f"{action_name} (input error: {exc})", "ACTION UNCERTAIN")
+            return self._after_action(before, expected_result, action_name)
 
     def recover(self, question: str = "Re-observe the desktop after an action. Identify current state and safe next step; do not repeat any previous action.") -> str:
         """Recovery is observe-only: never auto-undo or replay an uncertain action."""
