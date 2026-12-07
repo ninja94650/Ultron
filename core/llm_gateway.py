@@ -34,10 +34,10 @@ log = logging.getLogger(__name__)
 _SECRET_ASSIGNMENT = re.compile(
     r"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|password|passwd|client[_-]?secret|secret)\s*([=:])\s*([^\s,;]+)"
 )
-_BEARER_TOKEN = re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]{16,}")
-_OPENAI_TOKEN = re.compile(r"\\bsk-[A-Za-z0-9_-]{16,}\\b")
-_GEMINI_TOKEN = re.compile(r"\\bAIza[0-9A-Za-z_-]{20,}\\b")
-_GITHUB_TOKEN = re.compile(r"\\bgh[pousr]_[A-Za-z0-9_]{20,}\\b")
+_BEARER_TOKEN = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{16,}")
+_OPENAI_TOKEN = re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b")
+_GEMINI_TOKEN = re.compile(r"\bAIza[0-9A-Za-z_-]{20,}\b")
+_GITHUB_TOKEN = re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b")
 _PRIVATE_KEY = re.compile(
     r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----.*?-----END (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----",
     re.DOTALL,
