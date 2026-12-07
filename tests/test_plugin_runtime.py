@@ -37,7 +37,7 @@ class PluginRuntimeTests(unittest.TestCase):
         return folder
 
     def write_wasm_manifest(self):
-        module = b"\\x00asm\\x01\\x00\\x00\\x00"
+        module = b"\x00asm\x01\x00\x00\x00"
         digest = hashlib.sha256(module).hexdigest()
         folder = self.write_manifest(permissions=["compute"], module="plugin.wasm", module_sha256=digest)
         (folder / "plugin.wasm").write_bytes(module)
@@ -73,7 +73,7 @@ class PluginRuntimeTests(unittest.TestCase):
 
     def test_wasm_module_must_match_its_sha256(self):
         folder = self.write_wasm_manifest()
-        (folder / "plugin.wasm").write_bytes(b"\\x00asm\\x01\\x00\\x00\\x01")
+        (folder / "plugin.wasm").write_bytes(b"\x00asm\x01\x00\x00\x01")
         result = self.runtime.discover()
         self.assertEqual(result["plugins"], [])
         self.assertIn("SHA-256 does not match", result["errors"][0]["error"])
@@ -88,7 +88,7 @@ class PluginRuntimeTests(unittest.TestCase):
     def test_wasm_grant_is_invalidated_when_module_changes(self):
         folder = self.write_wasm_manifest()
         self.runtime.grant("demo-plugin", ["compute"])
-        module = b"\\x00asm\\x01\\x00\\x00\\x01"
+        module = b"\x00asm\x01\x00\x00\x01"
         (folder / "plugin.wasm").write_bytes(module)
         path = folder / "plugin.json"
         manifest = json.loads(path.read_text(encoding="utf-8"))
