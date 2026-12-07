@@ -6,6 +6,7 @@ manifest, discovery, and permission boundary for a future isolated worker runtim
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -48,11 +49,20 @@ class PluginRuntime:
             raise RuntimeError("Plugin permission store has an invalid structure.")
         clean: dict[str, list[str]] = {}
         for plugin_id, permissions in data.items():
-            if not _PLUGIN_ID.fullmatch(str(plugin_id)) or not isinstance(permissions, list):
+            if not _PLUGIN_ID.fullmatch(str(plugin_id)) or not isinstance(permissions, dict):
                 raise RuntimeError("Plugin permission store contains invalid entries.")
-            if any(item not in _ALLOWED_PERMISSIONS for item in permissions):
+            fingerprint = permissions.get("manifest_sha256")
+            values = permissions.get("permissions")
+            if not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+                raise RuntimeError("Plugin permission store contains an invalid manifest fingerprint.")
+            if not isinstance(values, list) or any(not isinstance(item, str) for item in values):
+                raise RuntimeError("Plugin permission store contains invalid permission values.")
+            if any(item not in _ALLOWED_PERMISSIONS for item in values):
                 raise RuntimeError("Plugin permission store contains an unsupported permission.")
-            clean[str(plugin_id)] = sorted(set(permissions))
+            clean[str(plugin_id)] = {
+                "manifest_sha256": fingerprint,
+                "permissions": sorted(set(values)),
+            }
         return clean
 
     def _manifest(self, folder: Path) -> dict[str, Any]:
@@ -64,7 +74,8 @@ class PluginRuntime:
         if manifest_path.stat().st_size > _MAX_MANIFEST_BYTES:
             raise ValueError("Plugin manifest exceeds the 64 KB size limit.")
         try:
-            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            raw_manifest = manifest_path.read_bytes()
+            data = json.loads(raw_manifest.decode("utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ValueError("Plugin manifest is not valid UTF-8 JSON.") from exc
         if not isinstance(data, dict) or set(data) - _ALLOWED_FIELDS:
@@ -74,8 +85,8 @@ class PluginRuntime:
             raise ValueError("plugin_id must be a lowercase identifier (2–48 characters).")
         if plugin_id != folder.name:
             raise ValueError("plugin_id must match its containing directory name.")
-        if data.get("schema_version") != 1:
-            raise ValueError("Only plugin manifest schema_version 1 is supported.")
+        if type(data.get("schema_version")) is not int or data.get("schema_version") != 1:
+            raise ValueError("Only integer plugin manifest schema_version 1 is supported.")
         for field in ("name", "version", "description"):
             value = data.get(field)
             if not isinstance(value, str) or not value.strip() or len(value) > 240:
@@ -94,6 +105,7 @@ class PluginRuntime:
             "version": data["version"].strip(),
             "description": data["description"].strip(),
             "requested_permissions": sorted(requested),
+            "manifest_sha256": hashlib.sha256(raw_manifest).hexdigest(),
         }
 
     def discover(self) -> dict[str, Any]:
@@ -112,7 +124,10 @@ class PluginRuntime:
                 continue
             try:
                 manifest = self._manifest(folder)
-                granted = sorted(set(grants.get(manifest["plugin_id"], [])) & set(manifest["requested_permissions"]))
+                stored = grants.get(manifest["plugin_id"], {})
+                if stored.get("manifest_sha256") != manifest["manifest_sha256"]:
+                    stored = {}
+                granted = sorted(set(stored.get("permissions", [])) & set(manifest["requested_permissions"]))
                 missing = sorted(set(manifest["requested_permissions"]) - set(granted))
                 plugins.append({
                     **manifest,
@@ -127,7 +142,7 @@ class PluginRuntime:
 
     def grant(self, plugin_id: str, permissions: list[str]) -> dict[str, Any]:
         """Add explicitly approved permissions for one valid manifest."""
-        if not _PLUGIN_ID.fullmatch(plugin_id or ""):
+        if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
             raise ValueError("Invalid plugin identifier.")
         record = next(
             (item for item in self.discover()["plugins"] if item["plugin_id"] == plugin_id),
@@ -136,23 +151,36 @@ class PluginRuntime:
         if record is None:
             raise ValueError("No valid plugin manifest found for that identifier.")
         requested = set(record["requested_permissions"])
+        if not isinstance(permissions, list) or any(not isinstance(item, str) for item in permissions):
+            raise ValueError("Permissions must be a list of strings.")
         chosen = set(permissions)
         if not chosen or not chosen.issubset(requested):
             raise ValueError("Grant only non-empty permissions declared by this plugin.")
         grants = self._load_grants()
-        grants[plugin_id] = sorted(set(grants.get(plugin_id, [])) | chosen)
+        stored = grants.get(plugin_id, {})
+        existing = stored.get("permissions", []) if stored.get("manifest_sha256") == record["manifest_sha256"] else []
+        grants[plugin_id] = {
+            "manifest_sha256": record["manifest_sha256"],
+            "permissions": sorted(set(existing) | chosen),
+        }
         self._save_grants(grants)
-        return {"plugin_id": plugin_id, "granted_permissions": grants[plugin_id], "execution_enabled": False}
+        return {"plugin_id": plugin_id, "granted_permissions": grants[plugin_id]["permissions"], "execution_enabled": False}
 
     def revoke(self, plugin_id: str, permissions: list[str] | None = None) -> dict[str, Any]:
         """Revoke selected permissions, or all permissions when the list is omitted."""
-        if not _PLUGIN_ID.fullmatch(plugin_id or ""):
+        if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
             raise ValueError("Invalid plugin identifier.")
         grants = self._load_grants()
-        current = set(grants.get(plugin_id, []))
+        stored = grants.get(plugin_id, {})
+        current = set(stored.get("permissions", []))
+        if permissions is not None and (not isinstance(permissions, list) or any(not isinstance(item, str) for item in permissions)):
+            raise ValueError("Permissions must be a list of strings.")
         remaining = current - set(permissions or current)
         if remaining:
-            grants[plugin_id] = sorted(remaining)
+            grants[plugin_id] = {
+                "manifest_sha256": stored["manifest_sha256"],
+                "permissions": sorted(remaining),
+            }
         else:
             grants.pop(plugin_id, None)
         self._save_grants(grants)
