@@ -435,7 +435,7 @@ class PluginRuntime:
                     env[key] = os.environ[key]
             command = [
                 sys.executable, "-I", str(worker), str(isolated_module),
-                str(input_path), str(output_path), str(error_path), str(_FUEL_LIMIT),
+                str(input_path), str(output_path), str(error_path), str(_FUEL_LIMIT), str(_MEMORY_LIMIT_BYTES),
             ]
             try:
                 completed = _run_worker_process(command, temp, env)
