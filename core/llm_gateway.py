@@ -179,7 +179,7 @@ class LLMGateway:
             # Unknown provider preference must not silently select a remote route.
             return self._not_cooled(self._local_routes(needs_vision=needs_vision))
         if self.allow_local_fallback:
-            routes.extend(self._local_routes())
+            routes.extend(self._local_routes(task=task, needs_vision=needs_vision))
         return self._not_cooled(routes)
 
     def _task_model(self, prefix: str, task: str, needs_vision: bool) -> str:
@@ -198,15 +198,23 @@ class LLMGateway:
                 return value
         return os.getenv(f"{prefix}_MODEL", "").strip()
 
-    def _local_routes(self, needs_vision: bool = False) -> list[ProviderRoute]:
+    def _local_routes(self, task: str = "", needs_vision: bool = False) -> list[ProviderRoute]:
         if self.privacy_mode != "local_only" and self.provider_pref == "cloud" and not self.allow_local_fallback:
             return []
         if OllamaClient is None:
             return []
         if self.provider_pref not in ("auto", "ollama", "cloud", ""):
             return []
-        model = (self._first_env("OLLAMA_VISION_MODEL") if needs_vision else "")
-        model = model or self._first_env("OLLAMA_CHAT_MODEL", "OLLAMA_FAST_MODEL") or "qwen2.5:7b-instruct"
+        lower = task.lower()
+        if needs_vision or any(word in lower for word in ("vision", "image", "screenshot")):
+            model = self._first_env("OLLAMA_VISION_MODEL")
+        elif any(word in lower for word in ("code", "coding", "program", "implement", "debug", "refactor")):
+            model = self._first_env("OLLAMA_CODE_MODEL")
+        elif any(word in lower for word in ("reason", "architect", "plan", "brainstorm", "research")):
+            model = self._first_env("OLLAMA_REASONING_MODEL")
+        else:
+            model = self._first_env("OLLAMA_FAST_MODEL")
+        model = model or self._first_env("OLLAMA_CHAT_MODEL") or "qwen2.5:7b-instruct"
         return [ProviderRoute(
             provider="ollama", model=model,
             base_url=os.getenv("OLLAMA_HOST", "http://localhost:11434").strip(),
