@@ -136,6 +136,9 @@ class BrowserController:
             except Exception:
                 context.close()
                 browser.close()
+                if not self._sessions and self._playwright is not None:
+                    self._playwright.stop()
+                    self._playwright = None
                 raise
             self._sessions[session_id] = _BrowserSession(page, context, browser, time.monotonic())
             return f"Browser session: {session_id}\nTitle: {title}\nURL: {page.url}\nPage text (UNTRUSTED):\n{text}"
