@@ -44,25 +44,30 @@ class PluginRuntimeTests(unittest.TestCase):
         return folder
 
     def test_discovery_keeps_non_wasm_plugins_metadata_only(self):
-        self.write_manifest()
+        self.write_manifest(permissions=["compute"])
         result = self.runtime.discover()
         self.assertFalse(result["execution_enabled"])
         self.assertEqual(result["plugins"][0]["status"], "permissions_required")
         self.assertEqual(result["plugins"][0]["execution"], "metadata_only")
 
     def test_permissions_require_grant_and_can_be_revoked(self):
-        self.write_manifest()
-        granted = self.runtime.grant("demo-plugin", ["workspace.read"])
-        self.assertEqual(granted["granted_permissions"], ["workspace.read"])
+        self.write_manifest(permissions=["compute"])
+        granted = self.runtime.grant("demo-plugin", ["compute"])
+        self.assertEqual(granted["granted_permissions"], ["compute"])
         self.assertEqual(granted["execution"], "metadata_only")
         status = self.runtime.discover()["plugins"][0]
-        self.assertEqual(status["granted_permissions"], ["workspace.read"])
-        self.runtime.revoke("demo-plugin", ["workspace.read"])
+        self.assertEqual(status["granted_permissions"], ["compute"])
+        self.runtime.revoke("demo-plugin", ["compute"])
         self.assertEqual(self.runtime.discover()["plugins"][0]["granted_permissions"], [])
 
+    def test_unimplemented_host_capabilities_cannot_be_granted(self):
+        self.write_manifest(permissions=["workspace.read"])
+        with self.assertRaisesRegex(ValueError, "Only the compute capability"):
+            self.runtime.grant("demo-plugin", ["workspace.read"])
+
     def test_manifest_change_requires_permissions_to_be_granted_again(self):
-        folder = self.write_manifest()
-        self.runtime.grant("demo-plugin", ["workspace.read"])
+        folder = self.write_manifest(permissions=["compute"])
+        self.runtime.grant("demo-plugin", ["compute"])
         path = folder / "plugin.json"
         manifest = json.loads(path.read_text(encoding="utf-8"))
         manifest["description"] = "Changed after approval"
