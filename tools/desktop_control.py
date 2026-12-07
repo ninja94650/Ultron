@@ -177,7 +177,7 @@ class DesktopController:
                 "Do not repeat the action automatically; inspect the new observation and decide whether recovery is needed."
             )
             return (
-                f"ACTION SENT: {action_name}.\n"
+                f"{status}: {action_name}.\n"
                 f"Visual verification: {change_note}\n"
                 f"Expected result: {expected_result[:300]}\n"
                 f"New observation ID: {observation_id} ({after.width}x{after.height})\n"
