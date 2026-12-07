@@ -137,7 +137,7 @@ class LLMGateway:
         base_url = os.getenv(base_name, default_base).strip() or default_base
         parsed = urlparse(base_url)
         loopback_hosts = {"localhost", "127.0.0.1", "::1"}
-        if parsed.scheme != "https" and parsed.hostname not in loopback_hosts:
+        if parsed.scheme != "https" and not (parsed.scheme == "http" and parsed.hostname in loopback_hosts):
             return None
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             return None
