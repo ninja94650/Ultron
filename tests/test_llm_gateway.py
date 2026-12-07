@@ -109,6 +109,10 @@ class LLMGatewayTests(unittest.TestCase):
             self.assertNotIn("do-not-send", sent)
             self.assertNotIn("abc123", sent)
             self.assertIn("[REDACTED]", sent)
+            token_messages = llm_gateway.LLMGateway.sanitize_messages([
+                {"role": "user", "content": "token sk-abcdefghijklmnopqrstuvwxyz123456"}
+            ])
+            self.assertNotIn("sk-abcdefghijklmnopqrstuvwxyz123456", token_messages[0]["content"])
 
     def test_nonzero_spend_budget_disables_all_routes(self) -> None:
         with self._env(OPENROUTER_API_KEY="test-key", ULTRON_MAX_SPEND="1"):
@@ -166,6 +170,27 @@ class LLMGatewayTests(unittest.TestCase):
         ):
             gateway = llm_gateway.LLMGateway()
             self.assertEqual(gateway.route_candidates(route_mode="cloud_only"), [])
+
+
+    def test_non_openrouter_free_suffix_is_not_trusted(self) -> None:
+        with self._env(
+            GEMINI_API_KEY="test-key",
+            GEMINI_CHAT_MODEL="model:free",
+            ULTRON_FREE_MODEL_ALLOWLIST="",
+        ):
+            self.assertEqual(llm_gateway.LLMGateway().route_candidates(), [])
+
+    def test_provider_wildcard_does_not_authorize_unverified_models(self) -> None:
+        with self._env(
+            GROQ_API_KEY="test-key",
+            GROQ_CHAT_MODEL="paid-model",
+            ULTRON_FREE_MODEL_ALLOWLIST="groq:*",
+        ):
+            self.assertEqual(llm_gateway.LLMGateway().route_candidates(), [])
+
+    def test_zero_decimal_budget_is_still_zero(self) -> None:
+        with self._env(OPENROUTER_API_KEY="test-key", ULTRON_MAX_SPEND="0.00"):
+            self.assertEqual(llm_gateway.LLMGateway().available_providers(), ["openrouter"])
 
 
 if __name__ == "__main__":
