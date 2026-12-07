@@ -80,7 +80,10 @@ class PluginRuntimeTests(unittest.TestCase):
 
     def test_wasm_compute_plugin_requires_grant_and_worker_runtime(self):
         self.write_wasm_manifest()
-        with patch("tools.plugin_runtime.importlib.util.find_spec", return_value=object()):
+        with (
+            patch.dict("os.environ", {"ULTRON_PLUGINS_ENABLED": "true"}),
+            patch("tools.plugin_runtime.importlib.util.find_spec", return_value=object()),
+        ):
             self.assertEqual(self.runtime.discover()["plugins"][0]["execution"], "permission_required")
             self.runtime.grant("demo-plugin", ["compute"])
             self.assertEqual(self.runtime.discover()["plugins"][0]["execution"], "ready")
@@ -106,6 +109,7 @@ class PluginRuntimeTests(unittest.TestCase):
             Path(command[5]).write_text('{"answer":42}', encoding="utf-8")
             return SimpleNamespace(returncode=0)
         with (
+            patch.dict("os.environ", {"ULTRON_PLUGINS_ENABLED": "true"}),
             patch("tools.plugin_runtime.importlib.util.find_spec", return_value=object()),
             patch("tools.plugin_runtime.subprocess.run", side_effect=fake_run) as run,
         ):
