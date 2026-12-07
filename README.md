@@ -16,6 +16,7 @@ watches the workstation in the background.
 - **Reminders and timers:** persistent across restarts; missed reminders are announced at startup.
 - **Sentinel:** warns about sustained CPU, memory, disk and battery problems, and about new listening ports.
 - **Desktop:** system tray, Mission Control window, and a HUD with a status orb and chat log.
+- **Hologram:** optional paired browser dashboard with live telemetry and remote voice-stop/privacy controls.
 
 ## Requirements
 
@@ -86,6 +87,10 @@ Or install as a command: `pip install -e ".[voice]"` then run `ultron`.
 | `--no-voice` | Disable microphone and speech |
 | `--no-sentinel` | Disable background monitoring |
 | `--no-greeting` | Skip the startup greeting |
+
+### Optional holographic web dashboard
+
+Set `ULTRON_HOLO_WEB_ENABLED=true` to start the paired browser HUD (localhost only by default). For trusted-LAN access, also set `ULTRON_HOLO_WEB_HOST=0.0.0.0` and `ULTRON_HOLO_WEB_ALLOW_LAN=true`; ULTRON prints a tokenized LAN URL at startup. Keep this on a trusted network: the lightweight server uses HTTP, not TLS. The remote controls only stop voice and mute the microphone; already-running build missions are not cancelled. Use the local HUD to resume microphone access.
 
 ## Configuration
 
