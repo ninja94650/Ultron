@@ -1,6 +1,4 @@
 import unittest
-from unittest.mock import Mock
-
 from tools.browser_agent import (
     _BLOCKED_ACTION_WORDS,
     _SENSITIVE_FIELD_WORDS,
