@@ -7,3 +7,4 @@ pystray>=0.19
 psutil>=5.9
 langgraph>=0.2
 pyttsx3>=2.90
+keyring>=25.0
