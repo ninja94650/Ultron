@@ -63,7 +63,7 @@ class GatewayConsentRequired(GatewayError):
 class ProviderRoute:
     provider: str
     model: str
-    api_key: str = ""
+    api_key_name: str = ""
     base_url: str = ""
     local: bool = False
     free: bool = True
@@ -132,13 +132,13 @@ class LLMGateway:
         self, provider: str, key_names: tuple[str, ...], base_name: str,
         default_base: str, model_names: tuple[str, ...], default_model: str = "",
     ) -> ProviderRoute | None:
-        key = ""
-        for key_name in key_names:
-            key = get_secret(key_name)
-            if key:
+        key_name = ""
+        for candidate_name in key_names:
+            if get_secret(candidate_name):
+                key_name = candidate_name
                 break
         model = default_model or self._first_env(*model_names)
-        if not key or not model or not self._model_is_free(provider, model):
+        if not key_name or not model or not self._model_is_free(provider, model):
             return None
         base_url = os.getenv(base_name, default_base).strip() or default_base
         parsed = urlparse(base_url)
@@ -147,7 +147,7 @@ class LLMGateway:
             return None
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             return None
-        return ProviderRoute(provider=provider, model=model, api_key=key, base_url=base_url)
+        return ProviderRoute(provider=provider, model=model, api_key_name=key_name, base_url=base_url)
 
     def remote_allowed(self) -> bool:
         if not self.zero_spend or self.privacy_mode == "local_only":
@@ -374,7 +374,10 @@ class LLMGateway:
             return (getattr(response.message, "content", "") or "").strip()
         if OpenAI is None:
             raise GatewayUnavailable("Install the OpenAI-compatible provider client: pip install openai")
-        client = OpenAI(api_key=route.api_key, base_url=route.base_url, timeout=self.timeout)
+        api_key = get_secret(route.api_key_name)
+        if not api_key:
+            raise GatewayUnavailable("Provider credential is unavailable.")
+        client = OpenAI(api_key=api_key, base_url=route.base_url, timeout=self.timeout)
         kwargs = {"temperature": temperature}
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
