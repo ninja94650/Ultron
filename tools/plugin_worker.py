@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import errno
 import sys
+from pathlib import Path
 
 try:
     import resource
 except ImportError:  # Windows has no resource module; Wasmtime limits and parent timeout still apply.
     resource = None
-from pathlib import Path
 
 
 def main() -> int:
@@ -23,6 +23,8 @@ def main() -> int:
     memory_limit = int(sys.argv[6])
     if memory_limit < 1 or memory_limit > 64 * 1024 * 1024:
         return 64
+    stdout_buffer = bytearray()
+    stderr_buffer = bytearray()
     try:
         if resource is not None:
             resource.setrlimit(resource.RLIMIT_FSIZE, (32 * 1024, 32 * 1024))
@@ -46,9 +48,6 @@ def main() -> int:
         wasi = wasmtime.WasiConfig()
         wasi.argv = ["ultron-plugin"]
         wasi.stdin_file = str(input_path)
-        stdout_buffer = bytearray()
-        stderr_buffer = bytearray()
-
         def capture_stdout(chunk: bytes) -> int:
             if len(stdout_buffer) + len(chunk) > 16 * 1024:
                 return -errno.EFBIG
@@ -78,7 +77,7 @@ def main() -> int:
         return 0
     except Exception as exc:
         try:
-            detail = bytes(stderr_buffer[:1200]) + f"\\n{type(exc).__name__}: {exc}".encode("utf-8", errors="replace")
+            detail = bytes(stderr_buffer[:1200]) + f"\n{type(exc).__name__}: {exc}".encode("utf-8", errors="replace")
             error_path.write_bytes(detail[:2000])
         except OSError:
             pass
