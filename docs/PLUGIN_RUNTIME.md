@@ -17,7 +17,7 @@ The manifest and module digest are combined into the approval fingerprint. Chang
 
 - The plugin runs in a **fresh child process** using Python isolated mode (`-I`) and a reduced environment.
 - The child loads Wasmtime and instantiates only a WASI command module.
-- No filesystem directories are preopened; no network/socket capability is provided; no host functions or ULTRON Python objects are imported.
+- No filesystem directories are preopened; no network/socket capability is provided; no custom ULTRON host functions or Python objects are imported (only Wasmtime's restricted WASI interface is linked).
 - The only plugin input/output channels are a bounded JSON request on WASI stdin and one bounded JSON object on WASI stdout.
 - Store limits: 64 MiB linear-memory budget and bounded tables/instances.
 - Execution fuel: 5,000,000 units.
