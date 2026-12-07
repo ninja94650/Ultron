@@ -257,7 +257,7 @@ class PluginRuntime:
             if module_path.stat().st_size > _MAX_MODULE_BYTES:
                 raise ValueError("WASM module exceeds the 8 MB size limit.")
             module_bytes = module_path.read_bytes()
-            if not module_bytes.startswith(b"\\x00asm"):
+            if not module_bytes.startswith(b"\x00asm"):
                 raise ValueError("plugin.wasm does not have a valid WebAssembly header.")
             actual_digest = hashlib.sha256(module_bytes).hexdigest()
             if actual_digest != module_digest:
