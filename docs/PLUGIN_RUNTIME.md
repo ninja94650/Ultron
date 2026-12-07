@@ -2,7 +2,7 @@
 
 ## Current status
 
-ULTRON currently supports declarative plugin discovery and permission-grant bookkeeping only. It validates each `plugins/<plugin-id>/plugin.json`, shows requested/granted capabilities, and can grant or revoke permissions after explicit approval. **It does not import, load, or execute plugin code.** This is intentional until an OS-isolated worker and a constrained host API are implemented.
+ULTRON currently supports declarative plugin discovery and permission-grant bookkeeping only. It validates each `plugins/<plugin-id>/plugin.json`, shows requested/granted capabilities, and can grant or revoke permissions after explicit approval. Grants are bound to the exact manifest SHA-256; changing the manifest invalidates previous grants. **It does not import, load, or execute plugin code.** This is intentional until an OS-isolated worker and a constrained host API are implemented.
 
 ## Manifest v1
 
