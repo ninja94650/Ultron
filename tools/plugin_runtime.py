@@ -71,6 +71,8 @@ class PluginRuntime:
             return False
 
     def _load_grants(self) -> dict[str, dict[str, Any]]:
+        if self.grants_path.is_symlink():
+            raise RuntimeError("Plugin permission store must not be a symlink.")
         if not self.grants_path.exists():
             return {}
         try:
@@ -262,9 +264,26 @@ class PluginRuntime:
 
     def _save_grants(self, grants: dict[str, dict[str, Any]]) -> None:
         self.grants_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.grants_path.with_suffix(self.grants_path.suffix + ".tmp")
-        temporary.write_text(json.dumps(grants, ensure_ascii=True, indent=2) + "\n", encoding="utf-8")
-        temporary.replace(self.grants_path)
+        fd, temporary_name = tempfile.mkstemp(
+            prefix="ultron-plugin-grants-", suffix=".tmp", dir=self.grants_path.parent
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(grants, handle, ensure_ascii=True, indent=2)
+                handle.write("\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary_name, self.grants_path)
+            try:
+                self.grants_path.chmod(0o600)
+            except OSError:
+                pass
+        except Exception:
+            try:
+                os.unlink(temporary_name)
+            except OSError:
+                pass
+            raise
 
     def run(self, plugin_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Run one WASI plugin request in a disposable, capability-free worker process."""
