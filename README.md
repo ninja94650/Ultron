@@ -90,6 +90,10 @@ Or install as a command: `pip install -e ".[voice]"` then run `ultron`.
 | `--no-sentinel` | Disable background monitoring |
 | `--no-greeting` | Skip the startup greeting |
 
+### Plugin registry foundation
+
+ULTRON can discover declarative manifests under `plugins/<plugin-id>/plugin.json`, show requested permissions, and grant or revoke supported capabilities with explicit approval. This is metadata-only: plugin code is not imported or executed until a separately isolated worker runtime is implemented. See `docs/PLUGIN_RUNTIME.md`.
+
 ### Optional browser automation
 
 Install the browser extra and Chromium as shown above. ULTRON can open public pages, read visible page text, click one exact visible link or non-submitting button, and fill ordinary labelled inputs. Every click and text-entry action requires a separate explicit approval, even when general auto-run is enabled. Credentials, one-time codes, payment fields, form submission, downloads, private/local network destinations, and persistent browser profiles are blocked. Browser sessions are temporary and expire after 15 minutes.
