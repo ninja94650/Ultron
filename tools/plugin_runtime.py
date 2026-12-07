@@ -153,7 +153,7 @@ def _run_worker_process(command: list[str], cwd: Path, env: dict[str, str]) -> s
             process.wait()
             raise OSError(ctypes.get_last_error(), "Could not assign plugin worker to its Job Object; execution blocked.")
         snapshot = kernel32.CreateToolhelp32Snapshot(0x00000004, 0)
-        if not snapshot:
+        if not snapshot or snapshot == ctypes.c_void_p(-1).value:
             process.kill()
             process.wait()
             raise OSError(ctypes.get_last_error(), "Could not enumerate the suspended plugin worker thread.")
