@@ -17,6 +17,7 @@ from typing import Any, Callable
 import numpy as np
 
 from core.persona import ULTRON_JARVIS_PERSONA, honorific
+from core.llm_gateway import LLMGateway
 
 
 @dataclass
@@ -41,7 +42,7 @@ class LiveVoiceSession:
         on_status: Callable[[str], None] | None = None,
     ) -> None:
         self.api_key = os.getenv("GEMINI_API_KEY", "").strip()
-        self.model = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
+        self.model = os.getenv("GEMINI_LIVE_MODEL", "").strip()
         self.voice = os.getenv("GEMINI_LIVE_VOICE", "Kore").strip() or "Kore"
         self._on_text = on_text
         self._on_status = on_status
@@ -61,7 +62,14 @@ class LiveVoiceSession:
         return self._thread is not None and self._thread.is_alive()
 
     def start(self) -> bool:
-        if not self.api_key or self.is_running:
+        if not self.api_key or not self.model or self.is_running:
+            return False
+        gateway = LLMGateway()
+        if not gateway.remote_allowed():
+            self._notify("Gemini Live is blocked by ULTRON privacy settings.")
+            return False
+        if not gateway.is_model_free("gemini", self.model):
+            self._notify("Gemini Live model is not verified as free. Add gemini:MODEL_ID to ULTRON_FREE_MODEL_ALLOWLIST only after checking your account quota and terms.")
             return False
         self._stop.clear()
         self._audio = queue.Queue(maxsize=24)
@@ -88,7 +96,10 @@ class LiveVoiceSession:
         self._stop.set()
 
     def mode(self) -> str:
-        return "gemini_live" if self.api_key else "local_interruptible"
+        if not self.api_key or not self.model:
+            return "local_interruptible"
+        gateway = LLMGateway()
+        return "gemini_live" if gateway.remote_allowed() and gateway.is_model_free("gemini", self.model) else "local_interruptible"
 
     def interrupt(self) -> bool:
         """Cancel a compatibility text turn and stop its optional audio callback."""
