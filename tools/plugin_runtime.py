@@ -258,7 +258,7 @@ class PluginRuntime:
     def _save_grants(self, grants: dict[str, dict[str, Any]]) -> None:
         self.grants_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.grants_path.with_suffix(self.grants_path.suffix + ".tmp")
-        temporary.write_text(json.dumps(grants, ensure_ascii=True, indent=2) + "\\n", encoding="utf-8")
+        temporary.write_text(json.dumps(grants, ensure_ascii=True, indent=2) + "\n", encoding="utf-8")
         temporary.replace(self.grants_path)
 
     def run(self, plugin_id: str, payload: dict[str, Any]) -> dict[str, Any]:
