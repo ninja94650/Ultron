@@ -50,6 +50,17 @@ class PluginRuntimeTests(unittest.TestCase):
         self.runtime.revoke("demo-plugin", ["workspace.read"])
         self.assertEqual(self.runtime.discover()["plugins"][0]["granted_permissions"], [])
 
+    def test_manifest_change_requires_permissions_to_be_granted_again(self):
+        folder = self.write_manifest()
+        self.runtime.grant("demo-plugin", ["workspace.read"])
+        path = folder / "plugin.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["description"] = "Changed after approval"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        status = self.runtime.discover()["plugins"][0]
+        self.assertEqual(status["granted_permissions"], [])
+        self.assertEqual(status["status"], "permissions_required")
+
     def test_plugin_cannot_request_unsupported_shell_permission(self):
         self.write_manifest(permissions=["shell.exec"])
         result = self.runtime.discover()
