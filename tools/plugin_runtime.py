@@ -98,8 +98,23 @@ def _run_worker_process(command: list[str], cwd: Path, env: dict[str, str]) -> s
     kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
     kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
     kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-    kernel32.GetThreadId.argtypes = [wintypes.HANDLE]
-    kernel32.GetThreadId.restype = wintypes.DWORD
+    class _ThreadEntry32(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ThreadID", wintypes.DWORD),
+            ("th32OwnerProcessID", wintypes.DWORD),
+            ("tpBasePri", wintypes.LONG),
+            ("tpDeltaPri", wintypes.LONG),
+            ("dwFlags", wintypes.DWORD),
+        ]
+
+    kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.Thread32First.argtypes = [wintypes.HANDLE, ctypes.POINTER(_ThreadEntry32)]
+    kernel32.Thread32First.restype = wintypes.BOOL
+    kernel32.Thread32Next.argtypes = [wintypes.HANDLE, ctypes.POINTER(_ThreadEntry32)]
+    kernel32.Thread32Next.restype = wintypes.BOOL
     kernel32.OpenThread.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel32.OpenThread.restype = wintypes.HANDLE
     kernel32.ResumeThread.argtypes = [wintypes.HANDLE]
@@ -137,7 +152,23 @@ def _run_worker_process(command: list[str], cwd: Path, env: dict[str, str]) -> s
             process.kill()
             process.wait()
             raise OSError(ctypes.get_last_error(), "Could not assign plugin worker to its Job Object; execution blocked.")
-        thread_id = kernel32.GetThreadId(process_handle)
+        snapshot = kernel32.CreateToolhelp32Snapshot(0x00000004, 0)
+        if not snapshot:
+            process.kill()
+            process.wait()
+            raise OSError(ctypes.get_last_error(), "Could not enumerate the suspended plugin worker thread.")
+        thread_id = 0
+        try:
+            entry = _ThreadEntry32()
+            entry.dwSize = ctypes.sizeof(entry)
+            has_entry = kernel32.Thread32First(snapshot, ctypes.byref(entry))
+            while has_entry:
+                if entry.th32OwnerProcessID == process.pid:
+                    thread_id = entry.th32ThreadID
+                    break
+                has_entry = kernel32.Thread32Next(snapshot, ctypes.byref(entry))
+        finally:
+            kernel32.CloseHandle(snapshot)
         if not thread_id:
             process.kill()
             process.wait()
