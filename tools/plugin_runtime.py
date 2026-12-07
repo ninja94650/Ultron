@@ -30,7 +30,7 @@ class PluginRuntime:
     """Discover declarative plugin manifests and persist user-approved permission grants."""
 
     def __init__(self, plugin_dir: Path | None = None, grants_path: Path | None = None) -> None:
-        self.plugin_dir = (plugin_dir or PROJECT_ROOT / "plugins").resolve()
+        self.plugin_dir = plugin_dir or PROJECT_ROOT / "plugins"
         self.grants_path = grants_path or data_dir() / "plugin_permissions.json"
 
     @staticmethod
