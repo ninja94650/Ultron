@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import unittest
+import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -80,7 +81,9 @@ class LLMGatewayTests(unittest.TestCase):
             self.assertEqual(result["provider"], "gemini")
             self.assertEqual(result["content"], "rotated")
             self.assertEqual(calls, ["first-key", "second-key"])
-            self.assertGreaterEqual(gateway._down_until["openrouter"], 0)
+            remaining = gateway._down_until["openrouter"] - time.monotonic()
+            self.assertGreater(remaining, 12.0)
+            self.assertLessEqual(remaining, 17.0)
 
     def test_secrets_are_redacted_before_provider_call(self) -> None:
         with self._env(
@@ -107,16 +110,17 @@ class LLMGatewayTests(unittest.TestCase):
 
     def test_nonzero_spend_budget_disables_all_routes(self) -> None:
         with self._env(OPENROUTER_API_KEY="test-key", ULTRON_MAX_SPEND="1"):
-            routes = llm_gateway.LLMGateway().route_candidates()
-            self.assertTrue(all(route.local for route in routes))
+            self.assertEqual(llm_gateway.LLMGateway().route_candidates(), [])
 
     def test_local_only_blocks_cloud_routes(self) -> None:
         with self._env(
             OPENROUTER_API_KEY="test-key",
             ULTRON_PRIVACY_MODE="local_only",
             ULTRON_ALLOW_LOCAL_FALLBACK="false",
-        ):
-            self.assertEqual(llm_gateway.LLMGateway().route_candidates(), [])
+        ), patch.object(llm_gateway, "OllamaClient", object()):
+            routes = llm_gateway.LLMGateway().route_candidates()
+            self.assertTrue(routes)
+            self.assertTrue(all(route.local for route in routes))
 
 
 if __name__ == "__main__":
