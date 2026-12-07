@@ -63,10 +63,14 @@ class PluginRuntimeTests(unittest.TestCase):
         self.assertIn("unsupported fields", result["errors"][0]["error"])
 
     def test_plugin_id_must_match_directory(self):
-        self.write_manifest(plugin_id="folder-name", plugin_id_override="different")
+        folder = self.write_manifest(plugin_id="folder-name")
+        path = folder / "plugin.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["plugin_id"] = "different-name"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
         result = self.runtime.discover()
         self.assertEqual(result["plugins"], [])
-        self.assertTrue(result["errors"])
+        self.assertIn("match its containing directory", result["errors"][0]["error"])
 
 
 if __name__ == "__main__":
