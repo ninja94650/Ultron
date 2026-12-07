@@ -73,9 +73,9 @@ class ModelRouter:
         if needs_vision or needs_coding or needs_security:
             return IntelligenceLevel.SPECIALIST
         lower = task.lower()
-        if any(k in lower for k in ("architect", "plan", "debug", "root cause", "design", "refactor", "security", "brainstorm", "research", "analyze", "compare")):
+        if any(k in lower for k in ("architect", "architecture", "plan", "debug", "root cause", "design", "refactor", "security", "brainstorm", "research", "analyze", "compare", "evaluate", "tradeoff", "think deeply")):
             return IntelligenceLevel.REASONING
-        if any(k in lower for k in ("code", "implement", "program", "ocr", "screenshot", "vision", "audit")):
+        if any(k in lower for k in ("code", "implement", "program", "build", "create", "develop", "ocr", "screenshot", "vision", "audit")):
             return IntelligenceLevel.SPECIALIST
         return IntelligenceLevel.LIGHTWEIGHT
 
