@@ -175,7 +175,7 @@ session before relying on it.
 
 ## Unified hybrid model gateway (free-tier first)
 
-ULTRON routes assistant chat and mission-agent completions through `core/llm_gateway.py`. Configure provider credentials once in your local `.env`; provider adapters share one completion interface.
+ULTRON routes assistant chat, mission-agent completions and screen vision through `core/llm_gateway.py`. Configure provider credentials once in your local `.env`; provider adapters share one completion interface.
 
 ### Provider setup
 
@@ -183,7 +183,7 @@ ULTRON routes assistant chat and mission-agent completions through `core/llm_gat
 - **Gemini:** set `GEMINI_API_KEY`, `GEMINI_CHAT_MODEL`, and add the exact verified-free model as `gemini:MODEL_ID` to `ULTRON_FREE_MODEL_ALLOWLIST`.
 - **Groq:** set `GROQ_API_KEY`, `GROQ_CHAT_MODEL`, and add the exact verified-free model as `groq:MODEL_ID`.
 - **Existing OpenAI-compatible endpoint:** set `CLOUD_API_KEY`, `CLOUD_BASE_URL`, `CLOUD_CHAT_MODEL`, and add `cloud:MODEL_ID` only after confirming it is free for your account.
-- **Ollama:** remains available for local-only sessions, offline operation and optional fallback.
+- **Ollama:** remains available for local-only sessions, offline operation and optional fallback. Vision images are converted to Ollama's local image payload format when routed locally.
 
 Set `ULTRON_PROVIDER_ORDER` to change provider priority. Task-specific model IDs can be set with provider prefixes such as `GROQ_CODING_MODEL`, `GEMINI_REASONING_MODEL` or `OPENROUTER_VISION_MODEL`. Every remote task model must independently pass the free-model check.
 
@@ -195,6 +195,7 @@ Set `ULTRON_PROVIDER_ORDER` to change provider priority. Task-specific model IDs
 - Rate limits trigger provider cooldowns and rotation to another eligible configured provider. ULTRON does not rotate accounts or keys to evade quotas.
 - If all cloud routes fail or are rate-limited, ULTRON can use Ollama when `ULTRON_ALLOW_LOCAL_FALLBACK=true`; otherwise it reports that no eligible route is available.
 - `ULTRON_PRIVACY_MODE=local_only` blocks remote model routing. `ask_before_cloud` currently fails closed unless `ULTRON_CLOUD_CONSENT=true` is explicitly set; a per-request consent UI is still future work.
+- Cloud TTS is disabled because no verified free TTS route is implemented; local TTS is used. Gemini Live is separately gated by the same privacy policy and requires its exact model in the free allowlist.
 - Common credential assignments and PEM private-key blocks are redacted from text messages before model transmission. This is defense-in-depth, not a guarantee that every secret format is detected.
 - Cloud prompts are sent to the chosen provider and are subject to that provider's current data-handling terms. Do not send confidential source code or sensitive data unless you have reviewed those terms.
 
