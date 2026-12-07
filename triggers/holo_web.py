@@ -7,6 +7,7 @@ and Guardian Core Emergency Stop / Privacy Shutdown controls.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import secrets
 import socket
@@ -90,6 +91,12 @@ _HOLO_HTML = """<!DOCTYPE html>
   <section class="grid" id="panels"></section>
 </main>
 <script>
+const params = new URLSearchParams(window.location.search);
+const authToken = params.get('token') || sessionStorage.getItem('ultronToken') || '';
+if (params.has('token') && authToken) {
+  sessionStorage.setItem('ultronToken', authToken);
+  history.replaceState({}, document.title, location.pathname);
+}
 const COLORS = { idle:'#00f0ff', listening:'#22c55e', thinking:'#a78bfa', planning:'#a78bfa', executing:'#14b8a6', speaking:'#00f0ff', warning:'#f59e0b', critical:'#ef4444', alert:'#ef4444' };
 let telemetry = { state: 'idle', cpu_percent: null, ram_percent: null, disk_free_gb: null, active_tasks: 0, loaded_models: 0, mic_muted: false, sentinel: true };
 let activeView = 'home';
@@ -116,7 +123,8 @@ function renderPanels() {
 
 async function poll() {
   try {
-    const r = await fetch('/api/telemetry');
+    const r = await fetch('/api/telemetry', {headers: {'X-ULTRON-Token': authToken}, cache: 'no-store'});
+    if (r.status === 401) { document.getElementById('state-pill').textContent = 'PAIRING REQUIRED'; return; }
     if (r.ok) telemetry = await r.json();
     document.getElementById('state-pill').textContent = 'STATE: ' + (telemetry.state || 'idle').toUpperCase();
     renderPanels();
@@ -124,7 +132,7 @@ async function poll() {
 }
 
 async function postAction(action) {
-  await fetch('/api/action', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action}) });
+  await fetch('/api/action', { method: 'POST', headers: {'Content-Type': 'application/json', 'X-ULTRON-Token': authToken}, body: JSON.stringify({action}) });
   poll();
 }
 
@@ -176,7 +184,7 @@ class HolographicWebServer:
         self._thread: threading.Thread | None = None
         self.host = host
         self.port = port
-        self._pair_token = secrets.token_urlsafe(16)
+        self._pair_token = secrets.token_urlsafe(32)
 
     def pairing_info(self) -> dict[str, Any]:
         try:
@@ -198,45 +206,97 @@ class HolographicWebServer:
             def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
                 return
 
+            def _authorized(self) -> bool:
+                supplied = self.headers.get("X-ULTRON-Token", "")
+                if not supplied:
+                    auth = self.headers.get("Authorization", "")
+                    supplied = auth[7:] if auth.startswith("Bearer ") else ""
+                return bool(supplied) and secrets.compare_digest(supplied, parent._pair_token)
+
+            def _loopback(self) -> bool:
+                try:
+                    return ipaddress.ip_address(self.client_address[0]).is_loopback
+                except ValueError:
+                    return False
+
+            def _json(self, status: int, value: dict[str, Any]) -> None:
+                payload = json.dumps(value).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(payload)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(payload)
+
             def do_GET(self) -> None:  # noqa: N802
-                if self.path == "/api/telemetry":
-                    payload = json.dumps(parent.get_telemetry()).encode("utf-8")
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Content-Length", str(len(payload)))
-                    self.end_headers()
-                    self.wfile.write(payload)
+                path = self.path.split("?", 1)[0]
+                if path == "/api/pair":
+                    if not self._loopback():
+                        self._json(403, {"ok": False, "error": "Pairing details are available only locally."})
+                        return
+                    self._json(200, parent.pairing_info())
                     return
-                if self.path == "/api/pair":
-                    payload = json.dumps(parent.pairing_info()).encode("utf-8")
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Content-Length", str(len(payload)))
-                    self.end_headers()
-                    self.wfile.write(payload)
+                if path == "/api/telemetry":
+                    if not self._authorized():
+                        self._json(401, {"ok": False, "error": "Pair this device using the ULTRON token."})
+                        return
+                    try:
+                        payload = parent.get_telemetry()
+                    except Exception:
+                        self._json(503, {"ok": False, "error": "Telemetry is temporarily unavailable."})
+                        return
+                    self._json(200, payload)
+                    return
+                if path != "/":
+                    self.send_error(404)
                     return
                 body = _HOLO_HTML.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header(
+                    "Content-Security-Policy",
+                    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                    "connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'",
+                )
                 self.end_headers()
                 self.wfile.write(body)
 
             def do_POST(self) -> None:  # noqa: N802
-                if self.path == "/api/action":
-                    length = int(self.headers.get("Content-Length", "0"))
-                    raw = self.rfile.read(min(length, 4096)).decode("utf-8", errors="ignore")
-                    data = json.loads(raw) if raw else {}
-                    res = parent.on_action(str(data.get("action", ""))) if parent.on_action else {"ok": False}
-                    payload = json.dumps(res).encode("utf-8")
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Content-Length", str(len(payload)))
-                    self.end_headers()
-                    self.wfile.write(payload)
+                path = self.path.split("?", 1)[0]
+                if path != "/api/action":
+                    self.send_error(404)
                     return
-                self.send_response(404)
-                self.end_headers()
+                if not self._authorized():
+                    self._json(401, {"ok": False, "error": "Unauthorized."})
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    self._json(400, {"ok": False, "error": "Invalid content length."})
+                    return
+                if length <= 0 or length > 4096:
+                    self._json(413, {"ok": False, "error": "Request body must be between 1 and 4096 bytes."})
+                    return
+                try:
+                    data = json.loads(self.rfile.read(length).decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    self._json(400, {"ok": False, "error": "Invalid JSON body."})
+                    return
+                action = str(data.get("action", "")) if isinstance(data, dict) else ""
+                if action not in {"privacy", "emergency_stop"}:
+                    self._json(400, {"ok": False, "error": "Unsupported action."})
+                    return
+                try:
+                    result = parent.on_action(action) if parent.on_action else {"ok": False}
+                except Exception:
+                    self._json(500, {"ok": False, "error": "Action handler failed."})
+                    return
+                self._json(200 if result.get("ok") else 503, result)
 
         self._server = ThreadingHTTPServer((self.host, self.port), Handler)
         self.port = int(self._server.server_address[1])

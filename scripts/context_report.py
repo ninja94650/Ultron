@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Small local context report: tracked file count, top-level entries and diff summary."""
-import subprocess, sys
+import subprocess
+import sys
 root=sys.argv[1] if len(sys.argv)>1 else '.'
 def run(args): return subprocess.run(args,cwd=root,text=True,capture_output=True)
 r=run(['git','ls-files'])

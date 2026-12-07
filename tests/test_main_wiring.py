@@ -1,6 +1,11 @@
 """Runs the real main() with stubs for modules that were not part of the bundle (router/orchestrator/skills/
 writer) and a fake UI, then drives the callbacks the way the voice loop / HUD would."""
-import os, sys, tempfile, time, types, unittest
+import os
+import sys
+import tempfile
+import time
+import types
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -114,6 +119,8 @@ class MainWiring(unittest.TestCase):
         n = sum(1 for c in self.ui.calls if c[0] == "mission")
         self.listener.kw["on_transcript"]("create a REST api for invoices")
         self.assertTrue(wait_for(lambda: sum(1 for c in self.ui.calls if c[0] == "mission") == n + 1))
+        self.assertTrue(wait_for(lambda: any(s["request"] == "create a REST api for invoices" for s in GRAPH_STATES)))
+        self.assertTrue(wait_for(lambda: any("Mission complete" in m[2] for m in self.msgs())))
         self.ui.auto = False
 
     def test_clap_wakes_ui_and_pause_toggle(self):

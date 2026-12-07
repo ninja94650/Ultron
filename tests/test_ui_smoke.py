@@ -1,6 +1,8 @@
 """Headless smoke test for the Tk UI wiring using a mocked tkinter (verifies names, wiring and event routing,
 not pixels). Run the real UI once on your machine to check the look and feel."""
-import sys, types, unittest
+import sys
+import types
+import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -60,7 +62,7 @@ class UISmoke(unittest.TestCase):
         ui.wake()
         ui._run_tk_loop()          # mainloop is a mock -> returns immediately
         self.assertTrue(polls, "poll loop was not scheduled")
-        ui._req_entry = MagicMock(); 
+        ui._req_entry = MagicMock()
         polls[0]()                  # run one poll iteration
         self.assertIn("show", hud_calls); self.assertIn(("msg", "ultron", "hello"), hud_calls)
         self.assertIn(("state", "speaking"), hud_calls); self.assertIn(("sentinel", False), hud_calls)

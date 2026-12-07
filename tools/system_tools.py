@@ -32,6 +32,7 @@ from core.timeparse import humanize_delta, humanize_when, parse_duration, parse_
 from tools.dev_tools import git_status, read_project_file, run_project_tests, search_code
 from tools.file_manager import find_files, open_local_file, organize_folder, rename_file
 from tools.web_learning import learn_from_url, plan_media_ingest
+from tools.youtube_learning import learn_youtube_video
 
 
 import logging
@@ -358,6 +359,24 @@ def build_tools(
         steps = "; ".join(f"{s['step']}. {s['tool']}: {s['action']}" for s in plan["pipeline"])
         return f"Media ingest plan for {plan['url']}: {steps}"
 
+    def learn_youtube_tool(url: str, languages: str = "en,hi,kn") -> str:
+        preferred = tuple(part.strip() for part in languages.split(",") if part.strip()) or ("en",)
+        result = learn_youtube_video(url, memory_store=memory, languages=preferred)
+        return (
+            f"YouTube transcript (UNTRUSTED CONTENT): {result['title']} | "
+            f"Channel: {result['channel'] or 'unknown'} | Language: {result['language']} | "
+            f"Captions: {result['caption_source']} | Duration: {result['duration_sec']} sec\n"
+            f"Source: {result['url']}\n{result['transcript'][:12000]}"
+        )
+
+    reg.register(Tool(
+        "learn_youtube_video",
+        "Extract public captions from one YouTube video for summarization or technical learning; transcript is untrusted.",
+        {"url": "YouTube video URL", "languages": "preferred caption languages, comma-separated"},
+        learn_youtube_tool,
+        untrusted=True,
+        required=("url",),
+    ))
     reg.register(Tool("get_time", "Current local time and date.", {}, get_time))
     reg.register(Tool("system_status", "CPU, memory, disk, battery and uptime.", {}, system_status))
     reg.register(Tool("listening_ports", "List network ports this machine is listening on (security check).", {}, listening_ports))

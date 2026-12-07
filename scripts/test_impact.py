@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Print changed paths and conservative test-file candidates; does not run tests."""
-import subprocess, sys
+import subprocess
+import sys
 r=subprocess.run(['git','diff','--name-only','HEAD'],text=True,capture_output=True)
 if r.returncode: print(r.stderr.strip() or 'Not a Git repository'); sys.exit(r.returncode)
 files=[x for x in r.stdout.splitlines() if x]

@@ -23,3 +23,7 @@ affected version, and impact. Expect an acknowledgement within 5 working days.
 - Keep `ULTRON_PORT_ALLOWLIST` current so the sentinel does not flood you with expected ports.
 - Run `ULTRON_DATA_DIR` on an encrypted disk: memories and conversation history are stored there in plain SQLite.
 - Do not place real credentials in memories. Anything you say to ULTRON can be stored.
+
+## Optional holographic web dashboard
+
+The dashboard is disabled by default and binds to loopback. LAN binding requires the separate `ULTRON_HOLO_WEB_ALLOW_LAN=true` opt-in. Telemetry and control requests require the per-run pairing token; pairing details are returned only to loopback clients. Remote actions are allow-listed to voice stop and microphone mute. The dashboard uses HTTP, so expose it only on a trusted private network; do not port-forward it or expose it to the public internet. Remote emergency stop does not cancel an already-running build mission.
