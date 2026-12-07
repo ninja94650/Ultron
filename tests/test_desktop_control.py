@@ -67,7 +67,7 @@ class DesktopControllerTests(unittest.TestCase):
     def test_multiline_or_non_ascii_text_is_rejected(self):
         observation_id = self.observation_id()
         with self.assertRaisesRegex(ValueError, "printable ASCII"):
-            self.controller.type_text(observation_id, "hello\\nworld", "Search field", "Text appears")
+            self.controller.type_text(observation_id, "hello\nworld", "Search field", "Text appears")
         with self.assertRaisesRegex(ValueError, "printable ASCII"):
             self.controller.type_text(observation_id, "नमस्ते", "Search field", "Text appears")
         self.driver.write.assert_not_called()
