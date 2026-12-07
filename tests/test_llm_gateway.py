@@ -32,7 +32,7 @@ class LLMGatewayTests(unittest.TestCase):
             "ULTRON_PRIVACY_MODE": "cloud_free_first",
             "ULTRON_MAX_SPEND": "0",
             "ULTRON_ALLOW_LOCAL_FALLBACK": "false",
-            "ULTRON_PROVIDER_ORDER": "openrouter,gemini,groq,cloud,ollama",
+            "ULTRON_PROVIDER_ORDER": "openrouter,gemini,groq,cloud",
         }
         defaults.update(values)
         return patch.dict(os.environ, defaults, clear=True)
@@ -118,37 +118,20 @@ class LLMGatewayTests(unittest.TestCase):
         with self._env(OPENROUTER_API_KEY="test-key", ULTRON_MAX_SPEND="1"):
             self.assertEqual(llm_gateway.LLMGateway().route_candidates(), [])
 
-    def test_local_only_blocks_cloud_routes(self) -> None:
-        with self._env(
-            OPENROUTER_API_KEY="test-key",
-            ULTRON_PRIVACY_MODE="local_only",
-            ULTRON_ALLOW_LOCAL_FALLBACK="false",
-        ), patch.object(llm_gateway, "OllamaClient", object()):
-            routes = llm_gateway.LLMGateway().route_candidates()
-            self.assertTrue(routes)
-            self.assertTrue(all(route.local for route in routes))
+    def test_local_only_mode_disables_all_model_routes(self) -> None:
+        with self._env(OPENROUTER_API_KEY="test-key", ULTRON_PRIVACY_MODE="local_only"):
+            self.assertEqual(llm_gateway.LLMGateway().route_candidates(), [])
 
-
-    def test_cloud_only_route_never_appends_local_fallback(self) -> None:
+    def test_cloud_only_route_uses_only_cloud_providers(self) -> None:
         with self._env(OPENROUTER_API_KEY="test-key", ULTRON_ALLOW_LOCAL_FALLBACK="true"):
             gateway = llm_gateway.LLMGateway()
             routes = gateway.route_candidates(route_mode="cloud_only")
             self.assertTrue(routes)
             self.assertTrue(all(not route.local for route in routes))
 
-    def test_local_vision_payload_is_converted_to_ollama_image_bytes(self) -> None:
-        image_bytes = b"small-test-image"
-        encoded = base64.b64encode(image_bytes).decode("ascii")
-        messages = [{
-            "role": "user",
-            "content": [
-                {"type": "text", "text": "describe this"},
-                {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}},
-            ],
-        }]
-        converted = llm_gateway.LLMGateway._ollama_messages(messages)
-        self.assertEqual(converted[0]["content"], "describe this")
-        self.assertEqual(converted[0]["images"], [image_bytes])
+    def test_local_only_route_mode_is_unavailable(self) -> None:
+        with self._env(OPENROUTER_API_KEY="test-key"):
+            self.assertEqual(llm_gateway.LLMGateway().route_candidates(route_mode="local_only"), [])
 
     def test_chat_llm_uses_the_shared_gateway(self) -> None:
         client = ChatLLM()
