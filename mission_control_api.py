@@ -279,8 +279,6 @@ def create_app(token: str | None = None) -> FastAPI:
         await websocket.accept()
         queue = await events.subscribe()
         try:
-            for event in events.recent()[-20:]:
-                await websocket.send_json(event)
             while True:
                 event = await queue.get()
                 await websocket.send_json(event)
