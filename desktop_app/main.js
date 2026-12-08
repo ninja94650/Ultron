@@ -4,7 +4,7 @@ const {spawn}=require("node:child_process");
 const path=require("node:path");
 const readline=require("node:readline");
 let win=null,child=null,ready=false,closing=false;
-const allowed=new Set(["chat.send","status.get","memory.list","memory.remember","memory.delete","screen.inspect","voice.start","sentinel.toggle"]);
+const allowed=new Set(["chat.send","status.get","memory.list","memory.remember","memory.delete","screen.inspect","voice.start","voice.live.start","voice.live.stop","sentinel.toggle"]);
 function event(type,payload={}){if(win&&!win.isDestroyed())win.webContents.send("ultron:event",{type,payload});}
 function startBridge(){
  const python=process.env.ULTRON_PYTHON||process.env.PYTHON||(process.platform==="win32"?"python":"python3");
