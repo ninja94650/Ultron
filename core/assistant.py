@@ -232,10 +232,20 @@ class UltronAssistant:
 
         if kind in ("tool", "forget_ids"):
             if is_affirmative(text):
+                request_id = pending.get("approval_request_id", "")
+                tool_name = pending["name"] if kind == "tool" else "memory.delete"
+                args = pending.get("args", {"ids": pending.get("ids", [])})
+                phrase = pending.get("confirmation_phrase", "")
+                if pending.get("tier") == int(RiskTier.CRITICAL) and (source != "text" or text.strip() != phrase):
+                    return AssistantReply(f"Critical action requires this exact typed confirmation: {phrase}", intent=tool_name, expects_reply=True, handled_by="pending")
+                if not request_id or not self.mission_approvals.approve(request_id, args, text.strip() if pending.get("tier") == int(RiskTier.CRITICAL) else "") or not self.mission_approvals.consume(request_id, tool_name, args):
+                    return AssistantReply(f"Approval expired or did not match the requested action, {h}. Please request it again.", handled_by="pending")
                 if kind == "tool":
                     result = self.tools.call(pending["name"], pending["args"])
+                    self.mission_audit.record("tool_completed", pending.get("action_id", ""), details={"tool": pending["name"]})
                     return AssistantReply(result, intent=pending["name"], handled_by="pending")
                 n = sum(1 for mid in pending["ids"] if self.memory.delete_memory(int(mid)))
+                self.mission_audit.record("memory_deleted", pending.get("action_id", ""), details={"count": n})
                 return AssistantReply(f"Done, {h}. {n} item(s) forgotten.", handled_by="pending")
             if is_negative(text):
                 return AssistantReply(f"Very well, {h}. Standing down.", handled_by="pending")
@@ -342,7 +352,12 @@ class UltronAssistant:
         hits = self.memory.recall(query, kinds=["user_fact"], limit=3, min_score=0.3)
         if not hits:
             return AssistantReply(f"I have nothing stored about '{query}', {h}.", intent="forget")
-        self._set_pending("forget_ids", ids=[m["id"] for m in hits])
+        ids = [int(m["id"]) for m in hits]
+        args = {"ids": ids}
+        action_id = f"memory-delete-{time.time_ns()}"
+        request = self.mission_approvals.request(action_id, "memory.delete", args, RiskTier.SENSITIVE)
+        self._set_pending("forget_ids", ids=ids, args=args, name="memory.delete",
+                          approval_request_id=request.request_id, tier=int(RiskTier.SENSITIVE), action_id=action_id)
         preview = hits[0]["content"][:80]
         text = f"I found {len(hits)} note(s) matching, starting with '{preview}'. Shall I delete them, {h}?"
         return AssistantReply(
