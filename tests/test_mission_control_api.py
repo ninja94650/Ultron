@@ -36,6 +36,7 @@ class MissionControlApiTests(unittest.TestCase):
                 state = client.get("/api/state", headers={"X-ULTRON-Token": token})
                 self.assertEqual(state.status_code, 200)
                 self.assertEqual(state.json()["mode"], "safe")
+                self.assertFalse(state.json()["inference"]["paid_fallback"])
 
                 changed = client.put(
                     "/api/mode",
