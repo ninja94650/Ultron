@@ -219,8 +219,8 @@ def main(argv: list[str] | None = None) -> None:
     def import_memories_from_json(raw_json: str) -> dict:
         return memory_store.import_memories_json(raw_json)
 
-    def inspect_screen_now(question: str) -> str:
-        res = analyze_screen(question=question)
+    def inspect_screen_now(question: str, consent_granted: bool = False) -> str:
+        res = analyze_screen(question=question, consent_granted=consent_granted)
         if res.get("spoken"):
             voice_engine.speak(res["spoken"])
         return res.get("analysis", "")
@@ -407,18 +407,28 @@ def main(argv: list[str] | None = None) -> None:
         live_session.stop()
         voice_engine.interrupt()
 
-    def on_toggle_live_voice() -> None:
+    def on_toggle_live_voice(consent_granted: bool = False) -> None:
         if live_session.is_running:
             stop_live_voice()
             return
+        if not consent_granted:
+            app.ui.hud_message("system", "Cloud voice was not started because explicit consent was not granted.")
+            return
         if not live_session.api_key:
-            app.ui.hud_message("system", "Set GEMINI_API_KEY in your local .env to use Gemini Live.")
+            app.ui.hud_message("system", "Configure GEMINI_API_KEY in Windows Credential Manager to use Gemini Live.")
+            return
+        if not live_session.model or live_session.model not in live_session.free_models:
+            app.ui.hud_message(
+                "system",
+                "Gemini Live is disabled. Configure a verified free-tier model in GEMINI_LIVE_MODEL and "
+                "ULTRON_FREE_LIVE_MODEL_ALLOWLIST.",
+            )
             return
         if app.listener is None or not app.listener.set_live_mode(True):
             app.ui.hud_message("system", "Live voice is unavailable while the microphone is busy or muted.")
             return
         voice_engine.interrupt()
-        if not live_session.start():
+        if not live_session.start(consent_granted=consent_granted):
             app.listener.set_live_mode(False)
             app.ui.hud_message("system", "Could not start Gemini Live.")
 
