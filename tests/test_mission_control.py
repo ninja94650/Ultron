@@ -162,7 +162,7 @@ class MissionGraphTests(unittest.TestCase):
                 )
                 self.assertEqual(result["status"], "awaiting_approval")
                 phrase = runtime.list_pending_approvals()[0]["confirmation_phrase"]
-                self.assertTrue(phrase.endswith("BOUND-CONFIRM"[-6:].upper()))
+                self.assertEqual(phrase, "DELETE TEST DATA ONFIRM")
                 completed = runtime.resume_action(
                     "action-bound-confirm",
                     approved=True,
