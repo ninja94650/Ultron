@@ -31,7 +31,7 @@ class LLMGatewayTests(unittest.TestCase):
             "ULTRON_PRIVACY_MODE": "cloud_free_first",
             "ULTRON_MAX_SPEND": "0",
             "ULTRON_PROVIDER_ORDER": "openrouter,gemini,groq,cloud",
-            "ULTRON_ALLOW_PROVIDER_FAILOVER": "true",
+            "ULTRON_ALLOW_PROVIDER_FAILOVER": "false",
         }
         defaults.update(values)
         return patch.dict(os.environ, defaults, clear=True)
@@ -62,6 +62,7 @@ class LLMGatewayTests(unittest.TestCase):
             GEMINI_API_KEY="second-key",
             GEMINI_CHAT_MODEL="gemini-free-model",
             ULTRON_FREE_MODEL_ALLOWLIST="gemini:gemini-free-model",
+            ULTRON_ALLOW_PROVIDER_FAILOVER="true",
         ):
             calls: list[str] = []
 
@@ -92,7 +93,6 @@ class LLMGatewayTests(unittest.TestCase):
             GEMINI_API_KEY="second-key",
             GEMINI_CHAT_MODEL="gemini-free-model",
             ULTRON_FREE_MODEL_ALLOWLIST="gemini:gemini-free-model",
-            ULTRON_ALLOW_PROVIDER_FAILOVER="false",
         ):
             gateway = llm_gateway.LLMGateway()
             self.assertEqual([route.provider for route in gateway.route_candidates()], ["openrouter"])
