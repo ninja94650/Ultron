@@ -47,6 +47,6 @@ else if(t==="memory.saved")activity("Memory saved · #"+p.id);
 else if(t==="memory.deleted")activity(p.deleted?"Memory deleted":"Memory not found");
 else if(t==="mission"){activity("Mission "+(p.state||"updated"));if(p.state==="completed")addMessage("ultron","Mission completed.\nWorkspace: "+(p.project_dir||"not specified")+"\nFiles: "+((p.written_files||[]).join(", ")||"See mission report")+"\n\n"+(p.summary||""));if(p.state==="failed")addMessage("ultron","Mission failed ("+(p.error||"unknown error")+").");}
 else if(t==="alert"||t==="reminder")activity(p.message||p.text||t);
-else if(t==="error"||t==="fatal"){setState("idle","ATTENTION");activity(p.message||"Engine error");addMessage("ultron",p.message||"Engine error");}
+else if(t==="error"||t==="fatal"){liveActive=false;setState("idle","ATTENTION");activity(p.message||"Engine error");addMessage("ultron",p.message||"Engine error");}
 else if(t==="diagnostic")activity(p.message||"Engine diagnostic");});
 send("status.get");
