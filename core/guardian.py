@@ -26,6 +26,9 @@ class ApprovalKind(str, Enum):
     BLOCKED = "blocked"
 
 
+CONSENT_CAPABILITIES = frozenset({"microphone", "camera", "screen", "audio", "external_transmission"})
+
+
 @dataclass(frozen=True)
 class ToolPolicy:
     tool_id: str
@@ -34,8 +37,15 @@ class ToolPolicy:
     reversible: bool = False
     external_transmission: bool = False
     requires_explicit_consent: bool = False
+    required_capabilities: tuple[str, ...] = ()
     estimated_cost_usd: Decimal = Decimal("0")
     confirmation_phrase: str = "CONFIRM"
+
+    def __post_init__(self) -> None:
+        if (self.external_transmission or self.requires_explicit_consent) and not self.required_capabilities:
+            raise ValueError("External-data tools must declare the exact consent capabilities they require.")
+        if any(item not in CONSENT_CAPABILITIES for item in self.required_capabilities):
+            raise ValueError("Tool policy contains an unknown consent capability.")
 
 
 @dataclass(frozen=True)
@@ -52,7 +62,7 @@ class PolicyDecision:
 class GuardianPolicy:
     """Evaluates actions independently of the renderer or model-generated intent."""
 
-    SENSITIVE_CONSENT_CAPABILITIES = frozenset({"microphone", "camera", "screen", "audio"})
+    SENSITIVE_CONSENT_CAPABILITIES = CONSENT_CAPABILITIES
 
     def evaluate(
         self,
@@ -73,11 +83,13 @@ class GuardianPolicy:
         if cost < 0 or budget < 0 or cost > budget or cost > 0:
             return PolicyDecision(ApprovalKind.BLOCKED, "ULTRON's zero-spend policy blocks paid actions.")
 
-        if policy.external_transmission or policy.requires_explicit_consent:
+        if policy.required_capabilities and capability not in policy.required_capabilities:
+            return PolicyDecision(ApprovalKind.BLOCKED, "The requested capability is not declared by this tool.")
+        if policy.external_transmission or policy.requires_explicit_consent or policy.required_capabilities:
             if not consent_granted:
                 return PolicyDecision(
                     ApprovalKind.BLOCKED,
-                    "Explicit, action-specific consent is required before transmitting private data.",
+                    "Explicit, action-specific consent is required before using this capability or transmitting private data.",
                 )
 
         if capability in self.SENSITIVE_CONSENT_CAPABILITIES and not consent_granted:
