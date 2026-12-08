@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
 import os
 import threading
 import time
@@ -24,7 +25,6 @@ try:
 except ImportError:
     mss = None  # type: ignore[assignment]
 
-import logging
 
 log = logging.getLogger(__name__)
 
