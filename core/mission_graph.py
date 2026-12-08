@@ -230,18 +230,21 @@ class MissionGraphRuntime:
             return {key: result.get(key) for key in ("status", "result", "error") if key in result}
 
     def stop_all(self) -> int:
+        # Signal running tools first. Tool handlers must call context.checkpoint()
+        # before each side effect so STOP remains cooperative and predictable.
         for event in list(self._stop_events.values()):
             event.set()
-        cancelled = 0
-        with self._lock:
-            for action_id in [item["action_id"] for item in self.list_pending_approvals()]:
-                try:
-                    self.resume_action(action_id, approved=False)
-                    cancelled += 1
-                except Exception:
-                    log.exception("Unable to resume stopped approval: %s", action_id)
-        self.audit.append("global_stop", {"pending_approvals_cancelled": cancelled}, actor="user")
-        return cancelled
+        pending_ids = [item["action_id"] for item in self.list_pending_approvals()]
+        for action_id in pending_ids:
+            self.audit.append(
+                "action_cancelled",
+                {"reason": "Global STOP cancelled the pending approval."},
+                actor="user",
+                action_id=action_id,
+            )
+        self._pending.difference_update(pending_ids)
+        self.audit.append("global_stop", {"pending_approvals_cancelled": len(pending_ids)}, actor="user")
+        return len(pending_ids)
 
     def close(self) -> None:
         self.stop_all()
