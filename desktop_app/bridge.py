@@ -175,7 +175,7 @@ class DesktopRuntime:
 
         self.live_session = LiveVoiceSession(
             on_text=lambda speaker, text: emit("voice.live.text", {"speaker":speaker,"text":text}),
-            on_status=lambda message: emit("voice.live.status", {"state":"active" if "connected" in message.lower() else "info","message":message}),
+            on_status=lambda message: emit("voice.live.status", {"state":"idle" if "is off" in message.lower() else ("active" if "connected" in message.lower() else "info"),"message":message}),
         )
         self.live_listener = DoubleClapListener(
             on_double_clap=lambda: self.voice.interrupt(),
