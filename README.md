@@ -25,11 +25,13 @@ The bundled engine is written to `desktop/engine-build/`; the installer is writt
 
 ## Model and privacy defaults
 
-- The packaged Windows launcher forces `ASSISTANT_PROVIDER=cloud` and disables provider failover. It does not select Ollama.
-- No API key is bundled. Configure credentials in the private `%USERPROFILE%\.ultron.env` file; never commit secrets.
-- Cloud inference can incur charges if the provider account has billing enabled. A client-side setting cannot verify a provider's billing status. For a strict ₹0 limit, disable billing/overages at the provider and use only its free quota; stop when that quota is exhausted.
+- ULTRON uses cloud-only inference. Local LLM backends are not supported.
+- The shared model gateway accepts only OpenRouter's free-only router or exact provider:model entries in `ULTRON_FREE_MODEL_ALLOWLIST`. No paid default model is selected.
+- Provider failover is disabled by default. If the primary free provider is rate-limited or its quota is exhausted, ULTRON stops instead of switching accounts/providers.
+- No API key is bundled. Store credentials in Windows Credential Manager with `python -m core.secret_store set OPENROUTER_API_KEY` (or another supported provider key). Environment variables are development/CI overrides only.
+- A client-side setting cannot verify a provider's billing status. For a strict ₹0 limit, disable billing/overages at the provider and use only its free quota.
 - Phone access is not enabled by default. Do not expose the remote server to the public internet; enable it only after reviewing the pairing, TLS and network configuration.
-- Microphone transcription is processed locally. Cloud voice sessions and any cloud screen-analysis feature must be explicitly started by the user.
+- Microphone transcription is processed locally. Gemini Live and screen analysis require explicit consent and a configured, allowlisted free model; both remain unavailable when those conditions are not met.
 
 ## Update status
 
@@ -38,3 +40,18 @@ The GitHub updater must not embed a personal access token in the installed appli
 ## Security
 
 Keep credentials in the OS user's private profile, review permissions before granting tool actions, and do not run ULTRON with administrator privileges unless a specific task requires it.
+
+## Mission Control architecture
+
+Mission Control is the shared execution and safety shell for ULTRON. Developer Studio remains a primary workspace within it. The foundation adds:
+
+- Assist and Safe operating modes with backend-enforced four-tier Guardian permissions.
+- LangGraph interrupt/resume for approval-required actions and SQLite checkpoints.
+- An append-only, hash-chained local audit log.
+- An authenticated loopback-only FastAPI/WebSocket service.
+- A global STOP on Escape and in the Windows system tray.
+- A ₹0 hard block for positive estimated tool costs and explicit one-use consent for sensitive capture/transmission.
+
+See [docs/MISSION_CONTROL_ARCHITECTURE.md](docs/MISSION_CONTROL_ARCHITECTURE.md) for the architecture, API contract, implementation boundaries and remaining integration work.
+
+**Foundation status:** the registry currently exposes only a local status tool. Developer Studio's sample editor remains preview data until real project access and code tools are connected. The older Python HUD/tool path has not yet been migrated to this Guardian registry; the packaged Electron launcher starts the new API-only mode. Generated tests are not executed on the host until a disposable sandbox runner exists. This milestone does not enable arbitrary shell, browser automation, desktop control, MCP execution, voice confirmation or public remote access.

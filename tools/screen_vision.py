@@ -1,21 +1,14 @@
-"""ULTRON screen vision: capture a monitor / region and have a multimodal model explain it.
+"""Consent-gated screen capture using ULTRON's free-only cloud vision gateway.
 
-Upgrades over v1
-----------------
-* Analysis modes: ``general``, ``debug`` (errors/stack traces), ``ui`` (layout/UX review),
-  ``security`` (exposed secrets, phishing-looking prompts, risky settings) and ``read`` (transcribe).
-* Follow-up questions reuse the last capture for a couple of minutes (``reuse_last=True``),
-  so "and what about the second error?" works without re-grabbing a screen that has since changed.
-* Monitor listing, region capture, configurable provider order (``VISION_PROVIDER=auto|cloud|ollama``).
-  Set ``VISION_PROVIDER=ollama`` to guarantee screenshots never leave the machine.
-* Imports of mss / ollama / openai are optional, with clear error messages instead of import crashes.
-* Request timeouts, elapsed-time reporting and a short ``spoken`` summary for TTS.
+No local model backend, automatic paid model, or provider failover is available here.
+The caller must obtain explicit, action-specific consent before screen pixels leave the PC.
 """
 
 from __future__ import annotations
 
 import base64
 import io
+import logging
 import os
 import threading
 import time
@@ -24,6 +17,7 @@ from typing import Any
 
 from PIL import Image
 
+from core.llm_gateway import GatewayError, LLMGateway
 from core.persona import ULTRON_JARVIS_PERSONA, speech_summary
 
 try:
@@ -31,39 +25,15 @@ try:
 except ImportError:
     mss = None  # type: ignore[assignment]
 
-try:
-    from ollama import Client as OllamaClient
-except ImportError:
-    OllamaClient = None  # type: ignore[assignment]
-
-try:
-    from openai import OpenAI
-except ImportError:
-    OpenAI = None  # type: ignore[assignment]
-
-import logging
 
 log = logging.getLogger(__name__)
 
-
 _MODE_INSTRUCTIONS: dict[str, str] = {
-    "general": (
-        "Identify any visible code, stack traces, UI layout issues, terminal errors, or architecture "
-        "diagrams, and provide concrete engineering fixes."
-    ),
-    "debug": (
-        "Focus on errors: quote the exact error text you can read, identify the most likely root cause, "
-        "and give the minimal concrete fix or command to try first. Mention the file/line if visible."
-    ),
-    "ui": (
-        "Review the visible interface like a senior product engineer: layout, hierarchy, spacing, contrast, "
-        "accessibility and responsiveness problems, each with a concrete fix."
-    ),
-    "security": (
-        "Act as a security engineer. Flag exposed secrets/tokens/keys, risky settings, suspicious or "
-        "phishing-like dialogs, insecure URLs, and anything that should not be on screen. Rate each finding."
-    ),
-    "read": "Transcribe the important visible text faithfully, preserving structure (code blocks, tables, lists).",
+    "general": "Identify visible code, stack traces, UI layout issues, terminal errors or diagrams and suggest concrete fixes.",
+    "debug": "Focus on errors: quote visible error text, identify likely root cause and give the smallest safe fix.",
+    "ui": "Review layout, hierarchy, spacing, contrast, accessibility and responsiveness with concrete suggestions.",
+    "security": "Flag exposed secrets, tokens, risky settings, suspicious dialogs and insecure URLs. Never repeat secret values.",
+    "read": "Transcribe important visible text faithfully, preserving structure.",
 }
 
 _LAST_CAPTURE_TTL_SEC = 120.0
@@ -72,11 +42,10 @@ _last_lock = threading.Lock()
 
 
 def list_monitors() -> list[dict[str, int]]:
-    """Return monitor geometry. Index 0 is the virtual 'all monitors' screen, 1.. are physical displays."""
     if mss is None:
         return []
     with mss.mss() as sct:
-        return [dict(m) for m in sct.monitors]
+        return [dict(monitor) for monitor in sct.monitors]
 
 
 def capture_monitor_png_bytes(
@@ -85,34 +54,30 @@ def capture_monitor_png_bytes(
     save_path: Path | None = None,
     region: tuple[int, int, int, int] | None = None,
 ) -> bytes:
-    """Grab a monitor (or ``region=(left, top, width, height)``) as optimised PNG bytes."""
     if mss is None:
-        raise RuntimeError("Screen capture requires the 'mss' package (pip install mss).")
+        raise RuntimeError("Screen capture requires the mss package.")
     width_cap = max_width or int(os.getenv("VISION_MAX_WIDTH", "1600"))
-
     with mss.mss() as sct:
         monitors = sct.monitors
         if region is not None:
             left, top, width, height = region
-            target: dict[str, int] = {"left": int(left), "top": int(top), "width": int(width), "height": int(height)}
+            target: dict[str, int] = {
+                "left": int(left), "top": int(top), "width": int(width), "height": int(height)
+            }
         else:
             idx = monitor_index if 0 <= monitor_index < len(monitors) else 1
             target = monitors[idx]
         shot = sct.grab(target)
-        img = Image.frombytes("RGB", shot.size, shot.rgb)
-
-    if img.width > width_cap:
-        ratio = width_cap / float(img.width)
-        img = img.resize((width_cap, max(1, int(img.height * ratio))), Image.Resampling.LANCZOS)
-
-    buf = io.BytesIO()
-    img.save(buf, format="PNG", optimize=True)
-    png_bytes = buf.getvalue()
-
+        image = Image.frombytes("RGB", shot.size, shot.rgb)
+    if image.width > width_cap:
+        ratio = width_cap / float(image.width)
+        image = image.resize((width_cap, max(1, int(image.height * ratio))), Image.Resampling.LANCZOS)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", optimize=True)
+    png_bytes = buffer.getvalue()
     if save_path is not None:
         save_path.parent.mkdir(parents=True, exist_ok=True)
         save_path.write_bytes(png_bytes)
-
     return png_bytes
 
 
@@ -133,44 +98,24 @@ def _result(provider: str, analysis: str, save_path: Path | None, started: float
 
 
 def _analyze_cloud(prompt: str, png_bytes: bytes) -> tuple[str, str]:
-    cloud_key = os.getenv("CLOUD_API_KEY", "").strip()
-    if OpenAI is None or not cloud_key:
-        raise RuntimeError("cloud vision not configured")
-    cloud_url = os.getenv("CLOUD_BASE_URL", "https://api.openai.com/v1").strip()
-    model = os.getenv("CLOUD_VISION_MODEL", "gpt-4o").strip()
-    b64_image = base64.b64encode(png_bytes).decode("ascii")
-    client = OpenAI(api_key=cloud_key, base_url=cloud_url, timeout=float(os.getenv("VISION_TIMEOUT_SEC", "90")))
-    resp = client.chat.completions.create(
-        model=model,
-        messages=[
+    encoded = base64.b64encode(png_bytes).decode("ascii")
+    gateway = LLMGateway()
+    result = gateway.complete(
+        [
             {"role": "system", "content": ULTRON_JARVIS_PERSONA},
             {
                 "role": "user",
                 "content": [
                     {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64_image}"}},
+                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}},
                 ],
             },
         ],
+        task=prompt,
+        needs_vision=True,
         temperature=0.2,
     )
-    return f"cloud:{model}", resp.choices[0].message.content or ""
-
-
-def _analyze_ollama(prompt: str, png_bytes: bytes) -> tuple[str, str]:
-    if OllamaClient is None:
-        raise RuntimeError("the 'ollama' package is not installed")
-    host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-    model = os.getenv("OLLAMA_VISION_MODEL", "qwen2.5vl:7b")
-    client = OllamaClient(host=host, timeout=float(os.getenv("VISION_TIMEOUT_SEC", "120")))
-    resp = client.chat(
-        model=model,
-        messages=[
-            {"role": "system", "content": ULTRON_JARVIS_PERSONA},
-            {"role": "user", "content": prompt, "images": [png_bytes]},
-        ],
-    )
-    return f"ollama:{model}", resp.message.content or ""
+    return f"{result.get('provider')}:{result.get('model')}", str(result.get("content", ""))
 
 
 def analyze_screen(
@@ -180,14 +125,19 @@ def analyze_screen(
     mode: str = "general",
     reuse_last: bool = False,
     region: tuple[int, int, int, int] | None = None,
+    *,
+    consent_granted: bool = False,
 ) -> dict[str, Any]:
-    """Capture the screen (or reuse the last capture) and analyse it.
-
-    Returns ``{"provider", "screenshot", "analysis", "spoken", "elapsed_sec"}``. ``analysis`` starts with
-    ``"Screen vision failed"`` and ``provider`` is ``"error"`` when nothing could be analysed.
-    """
+    """Capture and analyse only after explicit caller-provided cloud transmission consent."""
     started = time.monotonic()
     mode = mode if mode in _MODE_INSTRUCTIONS else "general"
+    if not consent_granted:
+        return _result(
+            "blocked",
+            "Screen analysis was not sent. Explicit consent for this screen capture and cloud transmission is required.",
+            None,
+            started,
+        )
 
     png_bytes: bytes | None = None
     if reuse_last:
@@ -198,31 +148,19 @@ def analyze_screen(
         try:
             png_bytes = capture_monitor_png_bytes(monitor_index=monitor_index, save_path=save_path, region=region)
         except Exception as exc:
-            return _result("error", f"Screen vision failed: could not capture the screen ({exc})", save_path, started)
+            return _result("error", f"Screen vision failed: could not capture the screen ({type(exc).__name__}).", save_path, started)
         with _last_lock:
             _last_capture["png"] = png_bytes
             _last_capture["ts"] = time.monotonic()
 
-    prompt = _build_prompt(question, mode)
-    pref = os.getenv("VISION_PROVIDER", "auto").strip().lower()
-    cloud_ready = OpenAI is not None and bool(os.getenv("CLOUD_API_KEY", "").strip())
-
-    if pref == "ollama":
-        order = [("ollama", _analyze_ollama)]
-    elif pref == "cloud":
-        order = [("cloud", _analyze_cloud)]
-    else:  # auto: cloud when a key is configured (v1 behaviour), local otherwise; each backs the other up
-        order = [("cloud", _analyze_cloud), ("ollama", _analyze_ollama)] if cloud_ready else [("ollama", _analyze_ollama)]
-
-    errors: list[str] = []
-    for name, fn in order:
-        try:
-            provider, text = fn(prompt, png_bytes)
-            if text.strip():
-                return _result(provider, text, save_path, started)
-            errors.append(f"{name}: empty response")
-        except Exception as exc:
-            errors.append(f"{name}: {exc}")
-            log.warning(f"[ScreenVision] {name} vision failed ({exc}).")
-
-    return _result("error", f"Screen vision failed: {'; '.join(errors)}", save_path, started)
+    try:
+        provider, analysis = _analyze_cloud(_build_prompt(question, mode), png_bytes)
+        if analysis.strip():
+            return _result(provider, analysis, save_path, started)
+        return _result("error", "Screen vision failed: the eligible free model returned an empty response.", save_path, started)
+    except GatewayError as exc:
+        # Gateway errors contain no API keys or raw request payloads.
+        return _result("blocked", f"Screen vision unavailable: {exc}", save_path, started)
+    except Exception as exc:
+        log.warning("Screen vision failed (%s).", type(exc).__name__)
+        return _result("error", f"Screen vision failed ({type(exc).__name__}).", save_path, started)

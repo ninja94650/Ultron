@@ -60,7 +60,6 @@ def run_diagnostics() -> int:
     optional = {
         "sounddevice": "microphone + audio playback",
         "whisper": "voice-to-text (openai-whisper)",
-        "ollama": "local LLM / embeddings / vision client",
         "openai": "cloud LLM / TTS / vision client (optional)",
         "mss": "screen capture",
         "PIL": "image handling",
@@ -69,6 +68,9 @@ def run_diagnostics() -> int:
         "psutil": "sentinel (system monitoring)",
         "pyttsx3": "offline speech fallback",
         "langgraph": "agent pipeline",
+        "fastapi": "Mission Control local API",
+        "uvicorn": "Mission Control local API server",
+        "keyring": "Windows Credential Manager secrets",
         "numpy": "audio + embeddings",
     }
     missing_critical = []
@@ -89,26 +91,15 @@ def run_diagnostics() -> int:
     except Exception as exc:
         print(f"\n  Microphone check skipped: {exc}")
 
-    try:
-        from ollama import Client
+    from core.secret_store import get_secret
 
-        client = Client(host=os.getenv("OLLAMA_HOST", "http://localhost:11434"), timeout=4)
-        models = [getattr(m, "model", None) or m.get("model", "?") for m in client.list().models]  # type: ignore[union-attr]
-        print(f"  Ollama reachable. Models: {', '.join(models[:8]) or 'none pulled'}")
-        wanted = {
-            "chat": os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:7b-instruct"),
-            "vision": os.getenv("OLLAMA_VISION_MODEL", "qwen2.5vl:7b"),
-            "embeddings": os.getenv("OLLAMA_EMBED_MODEL", "nomic-embed-text"),
-        }
-        for role, name in wanted.items():
-            have = any(name.split(":")[0] in m for m in models)
-            print(f"    {'OK  ' if have else 'MISS'} {role}: {name}" + ("" if have else f"   -> ollama pull {name}"))
-    except Exception as exc:
-        print(f"  Ollama not reachable ({type(exc).__name__}); memory falls back to keyword search, "
-              "the assistant to built-in commands.")
-
-    print(f"\n  Cloud key configured: {'yes' if os.getenv('CLOUD_API_KEY') else 'no'}")
-    print(f"  Vision provider: {os.getenv('VISION_PROVIDER', 'auto')} | TTS provider: {os.getenv('TTS_PROVIDER', 'auto')}")
+    key_configured = any(
+        get_secret(name)
+        for name in ("OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GROQ_API_KEY", "CLOUD_API_KEY")
+    )
+    print(f"\n  Eligible cloud credential configured: {'yes' if key_configured else 'no'}")
+    print("  Inference: cloud-only, free-model allowlist, no provider failover by default")
+    print("  Vision: explicit-consent free-only cloud | TTS: local-only")
     print(f"  Wake word: {'ON' if env_bool('ULTRON_WAKE_WORD', False) else 'off'} | "
           f"Conversation mode: {'ON' if env_bool('ULTRON_CONVERSATION_MODE', True) else 'off'}")
     print("=" * 60)
@@ -125,7 +116,16 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--no-greeting", action="store_true", help="skip the spoken startup greeting")
     parser.add_argument("--remote", action="store_true", help="enable encrypted Remote PWA server for phone access")
     parser.add_argument("--show-hud", action="store_true", help="open the Assistant HUD window on startup")
+    parser.add_argument("--mission-control-api", action="store_true", help="run the authenticated loopback Mission Control API")
+    parser.add_argument("--api-host", default="127.0.0.1", help="Mission Control API bind address (loopback only)")
+    parser.add_argument("--api-port", type=int, default=8765, help="Mission Control API port")
     args = parser.parse_args(argv)
+
+    if args.mission_control_api:
+        from mission_control_api import run_mission_control_api
+
+        run_mission_control_api(host=args.api_host, port=args.api_port)
+        return
 
     if args.diagnostics:
         sys.exit(run_diagnostics())
@@ -227,8 +227,8 @@ def main(argv: list[str] | None = None) -> None:
     def import_memories_from_json(raw_json: str) -> dict:
         return memory_store.import_memories_json(raw_json)
 
-    def inspect_screen_now(question: str) -> str:
-        res = analyze_screen(question=question)
+    def inspect_screen_now(question: str, consent_granted: bool = False) -> str:
+        res = analyze_screen(question=question, consent_granted=consent_granted)
         if res.get("spoken"):
             voice_engine.speak(res["spoken"])
         return res.get("analysis", "")
@@ -415,18 +415,28 @@ def main(argv: list[str] | None = None) -> None:
         live_session.stop()
         voice_engine.interrupt()
 
-    def on_toggle_live_voice() -> None:
+    def on_toggle_live_voice(consent_granted: bool = False) -> None:
         if live_session.is_running:
             stop_live_voice()
             return
+        if not consent_granted:
+            app.ui.hud_message("system", "Cloud voice was not started because explicit consent was not granted.")
+            return
         if not live_session.api_key:
-            app.ui.hud_message("system", "Set GEMINI_API_KEY in your local .env to use Gemini Live.")
+            app.ui.hud_message("system", "Configure GEMINI_API_KEY in Windows Credential Manager to use Gemini Live.")
+            return
+        if not live_session.model or live_session.model not in live_session.free_models:
+            app.ui.hud_message(
+                "system",
+                "Gemini Live is disabled. Configure a verified free-tier model in GEMINI_LIVE_MODEL and "
+                "ULTRON_FREE_LIVE_MODEL_ALLOWLIST.",
+            )
             return
         if app.listener is None or not app.listener.set_live_mode(True):
             app.ui.hud_message("system", "Live voice is unavailable while the microphone is busy or muted.")
             return
         voice_engine.interrupt()
-        if not live_session.start():
+        if not live_session.start(consent_granted=consent_granted):
             app.listener.set_live_mode(False)
             app.ui.hud_message("system", "Could not start Gemini Live.")
 

@@ -109,6 +109,7 @@ Install dependencies, then run the development server.
     $$('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.page === page));
     const activeNav = $('.nav-item[data-page="' + page + '"]');
     $('#breadcrumb-current').textContent = activeNav ? activeNav.innerText.trim() : page;
+    if (page === 'activity') void loadAuditHistory();
   }
 
   function renderFile(name) {
@@ -241,7 +242,10 @@ Install dependencies, then run the development server.
       event.preventDefault();
       showToast('Command palette is not connected yet.');
     }
-    if (event.key === 'Escape') closeModal();
+    if (event.key === 'Escape') {
+      if (!$('#modal-backdrop').hidden) closeModal();
+      else void stopMission();
+    }
   });
 
   async function syncDesktopStatus() {
@@ -285,4 +289,262 @@ Install dependencies, then run the development server.
 
   syncDesktopStatus();
   renderFile('page.tsx');
+
+  let missionConfig = null;
+  let missionSocket = null;
+
+  async function missionRequest(path, options = {}) {
+    if (!missionConfig) throw new Error('Mission Control API is not connected.');
+    const response = await fetch(missionConfig.baseUrl + path, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-ULTRON-Token': missionConfig.token,
+        ...(options.headers || {})
+      }
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.detail || 'Mission Control request failed (' + response.status + ').');
+    return payload;
+  }
+
+  function addMissionEvent(type, payload = {}, occurredAt = new Date().toISOString()) {
+    const list = $('#mission-events');
+    if (!list) return;
+    const empty = $('.event-empty', list);
+    if (empty) empty.remove();
+    const row = document.createElement('div');
+    row.className = 'event-row';
+    const mark = document.createElement('span');
+    mark.className = 'event-mark';
+    const content = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = String(type).replaceAll('_', ' ').toUpperCase();
+    const detail = document.createElement('small');
+    const detailText = payload.tool_id || payload.mode || payload.reason || payload.status || payload.action_id || 'Mission Control event';
+    detail.textContent = String(detailText) + ' · ' + new Date(occurredAt).toLocaleTimeString();
+    content.append(title, detail);
+    row.append(mark, content);
+    list.prepend(row);
+    while (list.children.length > 20) list.lastElementChild.remove();
+  }
+
+  function renderApprovals(items) {
+    const list = $('#approval-list');
+    const count = $('#approval-count');
+    if (!list || !count) return;
+    count.textContent = String(items.length);
+    list.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      const icon = document.createElement('span');
+      icon.textContent = '⌑';
+      const title = document.createElement('strong');
+      title.textContent = 'All clear';
+      const detail = document.createElement('small');
+      detail.textContent = 'Risky actions will pause here for your approval.';
+      empty.append(icon, title, detail);
+      list.append(empty);
+      return;
+    }
+    for (const approval of items) {
+      const card = document.createElement('article');
+      card.className = 'approval-item';
+      const head = document.createElement('div');
+      head.className = 'approval-item-head';
+      const title = document.createElement('strong');
+      title.textContent = approval.tool_id || 'Requested action';
+      const risk = document.createElement('span');
+      risk.className = 'risk-label';
+      risk.textContent = 'TIER ' + approval.risk_tier;
+      head.append(title, risk);
+      const reason = document.createElement('p');
+      reason.textContent = approval.reason || approval.description || 'This action requires your approval.';
+      const args = document.createElement('code');
+      args.textContent = JSON.stringify(approval.arguments || {}, null, 2);
+      card.append(head, reason, args);
+      let confirmation = null;
+      if (approval.approval_kind === 'typed_confirmation') {
+        const prompt = document.createElement('p');
+        prompt.textContent = 'Type exactly: ' + (approval.confirmation_phrase || 'CONFIRM');
+        confirmation = document.createElement('input');
+        confirmation.className = 'approval-confirm';
+        confirmation.autocomplete = 'off';
+        confirmation.spellcheck = false;
+        confirmation.placeholder = 'Type confirmation phrase';
+        card.append(prompt, confirmation);
+      }
+      const actions = document.createElement('div');
+      actions.className = 'approval-actions';
+      const deny = document.createElement('button');
+      deny.className = 'approval-deny';
+      deny.textContent = 'Deny';
+      deny.addEventListener('click', () => decideApproval(approval.action_id, false, null));
+      const allow = document.createElement('button');
+      allow.className = 'approval-allow';
+      allow.textContent = approval.approval_kind === 'typed_confirmation' ? 'Confirm & run' : 'Approve & run';
+      allow.addEventListener('click', () => decideApproval(
+        approval.action_id,
+        true,
+        confirmation ? confirmation.value : null
+      ));
+      actions.append(deny, allow);
+      card.append(actions);
+      list.append(card);
+    }
+  }
+
+  async function decideApproval(actionId, approved, confirmation) {
+    try {
+      const result = await missionRequest('/api/approvals/' + encodeURIComponent(actionId), {
+        method: 'POST',
+        body: JSON.stringify({ approved, confirmation })
+      });
+      addMissionEvent(approved ? 'approval_decided' : 'approval_denied', result);
+      showToast(result.status === 'completed' ? 'Approved action completed.' : 'Approval decision: ' + result.status);
+      await refreshMissionState();
+    } catch (error) {
+      showToast(error.message || 'Could not submit approval.');
+    }
+  }
+
+  async function refreshMissionState() {
+    const state = await missionRequest('/api/state');
+    $('#mode-select').value = state.mode;
+    $('#overview-mode').textContent = state.mode.toUpperCase();
+    const inference = state.inference || {};
+    const primaryProvider = (inference.providers || [])[0];
+    $('#provider-state').textContent = primaryProvider ? String(primaryProvider.provider).toUpperCase() : 'Free-only inference';
+    $('#provider-name').textContent = primaryProvider ? String(primaryProvider.model) : 'Not configured';
+    $('.provider-chip .status-dot').style.background = primaryProvider ? '#5bd5a2' : '#d9a85f';
+    renderApprovals(state.pending_approvals || []);
+  }
+
+  async function stopMission() {
+    if (!missionConfig) {
+      showToast('Mission Control is not connected; no stop request was sent.');
+      return;
+    }
+    try {
+      const result = await missionRequest('/api/stop', { method: 'POST', body: '{}' });
+      showToast('GLOBAL STOP sent. Pending approvals cancelled: ' + result.pending_approvals_cancelled);
+      addMissionEvent('global_stop', result);
+      await refreshMissionState();
+    } catch (error) {
+      showToast('STOP request failed: ' + error.message);
+    }
+  }
+
+
+  async function loadAuditHistory() {
+    const list = $('#activity-audit-list');
+    if (!list) return;
+    if (!missionConfig) {
+      list.textContent = 'Mission Control is not connected; audit history is unavailable.';
+      return;
+    }
+    try {
+      const result = await missionRequest('/api/audit?limit=100');
+      const badge = $('#audit-chain-status');
+      badge.innerHTML = '<i></i> ' + (result.chain_valid ? 'CHAIN VALID' : 'CHAIN INVALID');
+      badge.style.color = result.chain_valid ? '#85d8b8' : '#ff9ba3';
+      list.replaceChildren();
+      if (!(result.events || []).length) {
+        const empty = document.createElement('div');
+        empty.className = 'event-empty';
+        empty.textContent = 'No Guardian events recorded yet.';
+        list.append(empty);
+        return;
+      }
+      for (const event of result.events) {
+        const row = document.createElement('div');
+        row.className = 'event-row';
+        const mark = document.createElement('span');
+        mark.className = 'event-mark';
+        const content = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = String(event.event_type || 'event').replaceAll('_', ' ').toUpperCase() +
+          ' · ' + String(event.actor || 'ultron');
+        const detail = document.createElement('small');
+        detail.textContent = [
+          event.occurred_at,
+          event.action_id ? 'Action ' + event.action_id : '',
+          JSON.stringify(event.payload || {})
+        ].filter(Boolean).join(' · ');
+        content.append(title, detail);
+        row.append(mark, content);
+        list.append(row);
+      }
+    } catch (error) {
+      list.textContent = 'Could not load audit history: ' + (error.message || 'unknown error');
+    }
+  }
+
+  async function connectMissionControl() {
+    const host = window.ultronDesktop;
+    if (!host || typeof host.getMissionControlConfig !== 'function') {
+      showToast('Mission Control API bridge is unavailable in this browser preview.');
+      return;
+    }
+    try {
+      missionConfig = await host.getMissionControlConfig();
+      let ready = false;
+      for (let attempt = 0; attempt < 16; attempt += 1) {
+        try {
+          const response = await fetch(missionConfig.baseUrl + '/health');
+          if (response.ok) { ready = true; break; }
+        } catch {}
+        await new Promise((resolve) => window.setTimeout(resolve, 400));
+      }
+      if (!ready) throw new Error('Local Mission Control engine did not become ready.');
+      await refreshMissionState();
+      const auditSnapshot = await missionRequest('/api/audit?limit=12');
+      (auditSnapshot.events || []).slice().reverse().forEach((event) => {
+        addMissionEvent(event.event_type, event.payload, event.occurred_at);
+      });
+      $('#overview-engine').textContent = 'ONLINE';
+      addMissionEvent('engine_connected', { status: 'ready' });
+      const socketUrl = missionConfig.baseUrl.replace(/^http/, 'ws') +
+        '/ws/events?token=' + encodeURIComponent(missionConfig.token);
+      missionSocket = new WebSocket(socketUrl);
+      missionSocket.addEventListener('message', async (message) => {
+        try {
+          const event = JSON.parse(message.data);
+          addMissionEvent(event.type, event.payload, event.occurred_at);
+          if (event.type === 'approval_requested' || event.type === 'approval_decided' ||
+              event.type === 'action_result' || event.type === 'global_stop' || event.type === 'mode_changed') {
+            await refreshMissionState();
+            if ($('#page-activity').classList.contains('active')) await loadAuditHistory();
+          }
+        } catch {}
+      });
+      missionSocket.addEventListener('close', () => addMissionEvent('event_stream_closed', {}));
+      $('#engine-label').textContent = 'MISSION CONTROL ONLINE';
+      $('#engine-detail').textContent = 'Authenticated loopback session';
+      $('#engine-dot').style.background = '#5bd5a2';
+    } catch (error) {
+      $('#engine-label').textContent = 'MISSION CONTROL OFFLINE';
+      $('#engine-detail').textContent = error.message || 'Local API unavailable';
+      $('#engine-dot').style.background = '#e27b7b';
+      showToast(error.message || 'Mission Control could not connect.');
+    }
+  }
+
+  $('#mode-select').addEventListener('change', async (event) => {
+    try {
+      const result = await missionRequest('/api/mode', {
+        method: 'PUT',
+        body: JSON.stringify({ mode: event.target.value })
+      });
+      $('#overview-mode').textContent = result.mode.toUpperCase();
+      showToast('Guardian mode changed to ' + result.mode.toUpperCase() + '.');
+    } catch (error) {
+      showToast(error.message);
+      event.target.value = 'safe';
+    }
+  });
+  $('#global-stop').addEventListener('click', () => void stopMission());
+  connectMissionControl();
+
 })();
