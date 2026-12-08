@@ -53,4 +53,4 @@ These primitives are **not yet wired** into legacy assistant/tool dispatch, Elec
 6. Add MCP and reviewed skill installation, voice queue and crash recovery.
 7. Test approval replay/tampering, workspace escape, cancellation races, worker termination and resume reauthorization.
 
-Run python -m unittest tests.test_mission_control -v. The new package uses only Python standard library; full app tests and Windows packaging remain required before a release candidate.
+Run python -m unittest discover -s tests -p test_mission_control.py -v. The new package uses only Python standard library; full app tests and Windows packaging remain required before a release candidate.
