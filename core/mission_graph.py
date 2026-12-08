@@ -83,6 +83,7 @@ class MissionGraphRuntime:
         builder.add_edge(START, "authorize_and_execute")
         builder.add_edge("authorize_and_execute", END)
         self._graph = builder.compile(checkpointer=self._checkpointer)
+        self._pending.update(item["action_id"] for item in self.list_pending_approvals())
 
     @staticmethod
     def _config(action_id: str) -> dict[str, Any]:
@@ -120,7 +121,7 @@ class MissionGraphRuntime:
             self._pending.add(action_id)
             self.audit.append(
                 "approval_requested",
-                {"tool_id": tool_id, "risk_tier": int(policy.risk_tier), "reason": decision.reason},
+                {"tool_id": tool_id, "risk_tier": int(policy.risk_tier), "reason": decision.reason, "description": policy.description, "arguments": _redact(state.get("arguments", {})), "approval_kind": decision.kind.value, "confirmation_phrase": decision.confirmation_phrase},
                 action_id=action_id,
             )
             approval = interrupt(
@@ -202,8 +203,24 @@ class MissionGraphRuntime:
                 return {"status": "awaiting_approval", "interrupt": result["__interrupt__"][0].value}
             return {key: result.get(key) for key in ("status", "result", "error") if key in result}
 
+    def list_pending_approvals(self) -> list[dict[str, Any]]:
+        events = list(reversed(self.audit.list_events(limit=500)))
+        pending: dict[str, dict[str, Any]] = {}
+        terminal = {"approval_granted", "approval_denied", "approval_rejected", "action_cancelled", "action_completed", "action_failed"}
+        for event in events:
+            action_id = event.get("action_id")
+            if not action_id:
+                continue
+            if event["event_type"] == "approval_requested":
+                pending[action_id] = {"action_id": action_id, **event.get("payload", {})}
+            elif event["event_type"] in terminal:
+                pending.pop(action_id, None)
+        return list(pending.values())
+
     def resume_action(self, action_id: str, *, approved: bool, confirmation: str | None = None) -> dict[str, Any]:
         with self._lock:
+            if action_id not in {item["action_id"] for item in self.list_pending_approvals()}:
+                raise KeyError(action_id)
             result = self._graph.invoke(
                 Command(resume={"approved": approved, "confirmation": confirmation}),
                 config=self._config(action_id),
@@ -217,7 +234,7 @@ class MissionGraphRuntime:
             event.set()
         cancelled = 0
         with self._lock:
-            for action_id in list(self._pending):
+            for action_id in [item["action_id"] for item in self.list_pending_approvals()]:
                 try:
                     self.resume_action(action_id, approved=False)
                     cancelled += 1
