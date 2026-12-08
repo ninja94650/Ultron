@@ -1,40 +1,155 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<title>ULTRON Desktop</title>
-<style>
-  body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #040914; color: #e2e8f0; padding: 20px; }
-  h1 { margin: 0 0 6px; font-size: 18px; letter-spacing: 0.16em; color: #00f0ff; }
-  .card { background: rgba(10, 22, 42, 0.85); border: 1px solid rgba(0, 240, 255, 0.28); border-radius: 10px; padding: 14px; margin-top: 14px; }
-  .label { font-size: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.08em; }
-  .val { font-size: 15px; margin-top: 4px; color: #7dd3fc; }
-  .row { display: flex; gap: 10px; margin-top: 16px; }
-  button { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid rgba(0, 240, 255, 0.35); background: rgba(0, 240, 255, 0.14); color: #00f0ff; font-weight: 600; cursor: pointer; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>ULTRON — Developer Studio</title>
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <h1>U L T R O N // DESKTOP</h1>
-  <div class="card">
-    <div class="label">Assistant Engine</div>
-    <div class="val" id="engine-state">Starting…</div>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><span>U</span><i></i></div>
+        <div class="brand-copy"><strong>ULTRON</strong><small>INTELLIGENCE SYSTEM</small></div>
+        <button class="icon-button sidebar-collapse" id="collapse-sidebar" aria-label="Collapse navigation">‹</button>
+      </div>
+      <div class="workspace-switcher">
+        <div class="workspace-avatar">PP</div>
+        <div class="workspace-meta"><strong>Personal workspace</strong><small>Local environment</small></div>
+        <span class="chevron">⌄</span>
+      </div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="primary-nav" aria-label="Main navigation">
+        <button class="nav-item" data-page="overview"><span class="nav-icon">◈</span><span>Command Center</span></button>
+        <button class="nav-item" data-page="chat"><span class="nav-icon">◌</span><span>AI Chat</span></button>
+        <button class="nav-item" data-page="voice"><span class="nav-icon">≋</span><span>Voice Assistant</span></button>
+        <button class="nav-item active" data-page="developer"><span class="nav-icon">⌘</span><span>Developer Studio</span><span class="nav-pill">CORE</span></button>
+        <button class="nav-item" data-page="workflows"><span class="nav-icon">⑂</span><span>Workflows</span></button>
+        <button class="nav-item" data-page="tools"><span class="nav-icon">⎔</span><span>Tools & Connectors</span></button>
+        <button class="nav-item" data-page="memory"><span class="nav-icon">◉</span><span>Knowledge & Memory</span></button>
+        <button class="nav-item" data-page="files"><span class="nav-icon">▤</span><span>File Intelligence</span></button>
+        <button class="nav-item" data-page="vision"><span class="nav-icon">◎</span><span>Screen Vision</span></button>
+      </nav>
+      <div class="nav-label secondary-label">SYSTEM</div>
+      <nav class="primary-nav">
+        <button class="nav-item" data-page="activity"><span class="nav-icon">◷</span><span>Activity History</span></button>
+        <button class="nav-item" data-page="security"><span class="nav-icon">⬡</span><span>Security Center</span></button>
+        <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span><span>Settings</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="engine-status"><span class="status-dot" id="engine-dot"></span><div><strong id="engine-label">ENGINE CONNECTING</strong><small id="engine-detail">Waiting for local engine</small></div></div>
+        <div class="user-row"><div class="user-avatar">N</div><div><strong>Local User</strong><small>Private session</small></div><button class="icon-button" aria-label="Account options">···</button></div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="breadcrumbs"><span>ULTRON</span><b>/</b><strong id="breadcrumb-current">Developer Studio</strong></div>
+        <div class="topbar-actions">
+          <div class="privacy-chip"><span class="tiny-lock">⌑</span> PRIVATE SESSION</div>
+          <div class="provider-chip"><span class="status-dot"></span><span>Cloud provider</span><b>Not configured</b></div>
+          <button class="icon-button top-icon" aria-label="Notifications">♧<i class="notification-dot"></i></button>
+          <button class="icon-button top-icon" aria-label="Settings" data-page="settings">⚙</button>
+        </div>
+      </header>
+
+      <section class="page-view active" id="page-developer">
+        <div class="studio-heading">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> ULTRON / ENGINEERING</div><h1>Developer <span>Studio</span></h1><p>Your project-aware engineering workspace. Plan, inspect, build and verify — with you in control.</p></div>
+          <div class="heading-actions"><button class="button button-quiet" id="open-command-palette">⌘ K <span>Command</span></button><button class="button button-primary" id="connect-project"><span>＋</span> Connect project</button></div>
+        </div>
+
+        <div class="project-strip">
+          <div class="project-ident"><div class="project-icon">PP</div><div><strong>PaperPilot</strong><small><span class="green-dot"></span> Project workspace <span class="muted-separator">·</span> Preview data</small></div></div>
+          <div class="project-meta"><span class="meta-item"><b>⑂</b> main</span><span class="meta-item"><b>▤</b> TypeScript</span><span class="meta-item"><b>◷</b> Last opened just now</span></div>
+          <div class="project-actions"><span class="preview-tag">DEMO PROJECT</span><button class="icon-button" id="project-menu" aria-label="Project options">···</button></div>
+        </div>
+
+        <div class="workspace-grid">
+          <section class="panel explorer-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">PROJECT</span><strong>Explorer</strong></div><div class="panel-tools"><button class="mini-icon" title="Search files" id="file-search-toggle">⌕</button><button class="mini-icon" title="More">···</button></div></div>
+            <div class="explorer-search" id="explorer-search"><input id="file-search" type="search" placeholder="Find a file..." autocomplete="off"></div>
+            <div class="tree-root"><span class="tree-chevron">⌄</span><span class="folder-icon">▰</span><strong>paperpilot</strong><span class="tree-muted">WORKSPACE</span></div>
+            <div class="file-tree" id="file-tree">
+              <button class="tree-row folder-row"><span class="tree-indent"></span><span class="tree-chevron">⌄</span><span class="folder-icon">▰</span><span>src</span></button>
+              <button class="tree-row folder-row"><span class="tree-indent indent-1"></span><span class="tree-chevron">⌄</span><span class="folder-icon">▰</span><span>app</span></button>
+              <button class="tree-row file-row selected" data-file="page.tsx"><span class="tree-indent indent-2"></span><span class="file-type tsx">TS</span><span>page.tsx</span><i class="modified-dot"></i></button>
+              <button class="tree-row file-row" data-file="layout.tsx"><span class="tree-indent indent-2"></span><span class="file-type tsx">TS</span><span>layout.tsx</span></button>
+              <button class="tree-row file-row" data-file="globals.css"><span class="tree-indent indent-1"></span><span class="file-type css">#</span><span>globals.css</span></button>
+              <button class="tree-row folder-row"><span class="tree-indent"></span><span class="tree-chevron">›</span><span class="folder-icon">▰</span><span>components</span></button>
+              <button class="tree-row folder-row"><span class="tree-indent"></span><span class="tree-chevron">›</span><span class="folder-icon">▰</span><span>lib</span></button>
+              <button class="tree-row folder-row"><span class="tree-indent"></span><span class="tree-chevron">›</span><span class="folder-icon">▰</span><span>public</span></button>
+              <button class="tree-row file-row" data-file="package.json"><span class="tree-indent"></span><span class="file-type json">{ }</span><span>package.json</span></button>
+              <button class="tree-row file-row" data-file="tsconfig.json"><span class="tree-indent"></span><span class="file-type json">{ }</span><span>tsconfig.json</span></button>
+              <button class="tree-row file-row" data-file="README.md"><span class="tree-indent"></span><span class="file-type md">M</span><span>README.md</span></button>
+            </div>
+            <div class="explorer-footer"><span class="sync-icon">↻</span> Workspace is not connected <button id="workspace-info">Details</button></div>
+          </section>
+
+          <section class="panel editor-panel">
+            <div class="editor-topline"><div class="editor-tabs" id="editor-tabs"><button class="editor-tab active" data-file="page.tsx"><span class="file-type tsx">TS</span> page.tsx <i></i></button><button class="editor-tab" data-file="layout.tsx"><span class="file-type tsx">TS</span> layout.tsx <i></i></button><button class="editor-tab" data-file="globals.css"><span class="file-type css">#</span> globals.css <i></i></button></div><div class="editor-actions"><span class="read-only-label">READ ONLY PREVIEW</span><button class="mini-icon" title="Split editor">◫</button></div></div>
+            <div class="editor-crumb"><span>src</span><b>/</b><span>app</span><b>/</b><strong id="active-file-name">page.tsx</strong><span class="editor-spacer"></span><span>UTF-8</span><span>TypeScript React</span><span>Ln 24, Col 12</span></div>
+            <div class="code-surface"><div class="line-numbers" id="line-numbers">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13<br>14<br>15<br>16<br>17<br>18<br>19<br>20<br>21<br>22<br>23<br>24<br>25</div><pre class="code-content" id="code-content" aria-label="Read-only code preview"><span class="token-purple">import</span> { <span class="token-cyan">DashboardShell</span> } <span class="token-purple">from</span> <span class="token-green">'@/components/dashboard-shell'</span>;
+<span class="token-purple">import</span> { <span class="token-cyan">RecentDocuments</span> } <span class="token-purple">from</span> <span class="token-green">'@/components/recent-documents'</span>;
+<span class="token-purple">import</span> { <span class="token-cyan">QuickActions</span> } <span class="token-purple">from</span> <span class="token-green">'@/components/quick-actions'</span>;
+
+<span class="token-purple">export default function</span> <span class="token-yellow">HomePage</span>() {
+  <span class="token-purple">return</span> (
+    <span class="token-blue">&lt;DashboardShell</span> <span class="token-cyan">title</span>=<span class="token-green">"Your workspace"</span><span class="token-blue">&gt;</span>
+      <span class="token-blue">&lt;section</span> <span class="token-cyan">className</span>=<span class="token-green">"dashboard-grid"</span><span class="token-blue">&gt;</span>
+        <span class="token-blue">&lt;div</span> <span class="token-cyan">className</span>=<span class="token-green">"welcome-card"</span><span class="token-blue">&gt;</span>
+          <span class="token-blue">&lt;h1&gt;</span>Good morning<span class="token-blue">&lt;/h1&gt;</span>
+          <span class="token-blue">&lt;p&gt;</span>Everything you need, in one place.<span class="token-blue">&lt;/p&gt;</span>
+        <span class="token-blue">&lt;/div&gt;</span>
+        <span class="token-blue">&lt;QuickActions /&gt;</span>
+        <span class="token-blue">&lt;RecentDocuments /&gt;</span>
+      <span class="token-blue">&lt;/section&gt;</span>
+    <span class="token-blue">&lt;/DashboardShell&gt;</span>
+  );
+}</pre></div>
+            <div class="editor-statusbar"><span><i class="status-dot"></i> No unsaved changes</span><span>Spaces: 2</span><span>UTF-8</span><span>TypeScript JSX</span><span class="statusbar-spacer"></span><span>Preview only · no files modified</span></div>
+            <div class="bottom-panel">
+              <div class="bottom-tabs"><button class="bottom-tab active" data-output="problems">PROBLEMS <span class="count-badge">0</span></button><button class="bottom-tab" data-output="terminal">TERMINAL</button><button class="bottom-tab" data-output="tests">TEST RESULTS</button><button class="bottom-tab" data-output="logs">AGENT LOGS</button><span class="bottom-spacer"></span><button class="mini-icon" id="toggle-output" title="Collapse panel">⌄</button></div>
+              <div class="output-content" id="output-content"><div class="empty-output"><span class="output-check">✓</span><div><strong>No problems detected</strong><small>Connect a repository to inspect diagnostics and run checks.</small></div></div></div>
+            </div>
+          </section>
+
+          <aside class="panel agent-panel">
+            <div class="agent-header"><div class="agent-title"><div class="agent-orb"><span></span></div><div><strong>ULTRON Agent</strong><small><i class="status-dot"></i> Ready for instructions</small></div></div><button class="mini-icon" aria-label="Agent options">···</button></div>
+            <div class="agent-context"><span class="context-label">ACTIVE CONTEXT</span><div class="context-project"><span class="project-mini">PP</span><div><strong>PaperPilot</strong><small>Demo workspace · read-only</small></div><span class="context-chevron">⌄</span></div><div class="context-tags"><span>TypeScript</span><span>Next.js</span><span>Web app</span></div></div>
+            <div class="agent-body" id="agent-body">
+              <div class="agent-welcome"><div class="welcome-orb"><span></span></div><h3>Let's build something<br><em>remarkable.</em></h3><p>I can help you understand, plan and improve your codebase. Connect a project to begin working with real files.</p></div>
+              <div class="suggestion-label">TRY ASKING</div>
+              <button class="suggestion" data-prompt="Map the architecture of this project and explain its main modules."><span>⌘</span><span>Map the project architecture</span><b>↗</b></button>
+              <button class="suggestion" data-prompt="Review the authentication flow and identify potential security risks."><span>⌕</span><span>Review authentication security</span><b>↗</b></button>
+              <button class="suggestion" data-prompt="Create a test plan for the core document workflows."><span>✓</span><span>Create a test plan</span><b>↗</b></button>
+            </div>
+            <div class="agent-composer-wrap"><div class="composer-scope"><span class="scope-dot"></span> Project context <span class="scope-muted">· Read-only demo</span></div><div class="agent-composer"><textarea id="agent-prompt" rows="2" placeholder="Ask ULTRON to inspect, explain or plan..."></textarea><div class="composer-actions"><div><button class="mini-icon" id="attach-context" title="Attach context">＋</button><button class="mini-icon" id="agent-mode" title="Agent mode">◈</button></div><button class="send-button" id="send-prompt" aria-label="Send prompt">↑</button></div></div><div class="composer-foot"><span>Enter to send · Shift + Enter for newline</span><span>⌑ Privacy protected</span></div></div>
+          </aside>
+        </div>
+
+        <div class="studio-footer"><span><i class="status-dot"></i> Local UI preview</span><span>Guardian controls <b>ON</b></span><span>Cloud inference <b>not configured</b></span><span class="footer-spacer"></span><span>ULTRON Developer Studio <b>0.1</b></span></div>
+      </section>
+
+      <section class="page-view placeholder-page" id="page-overview"><div class="page-title"><div class="eyebrow">SYSTEM / OVERVIEW</div><h1>Command <span>Center</span></h1><p>Your operational overview for the ULTRON assistant.</p></div><div class="overview-grid"><div class="metric-card"><small>ENGINE STATUS</small><strong id="overview-engine">CONNECTING</strong><span>Local assistant runtime</span></div><div class="metric-card"><small>ACTIVE PROJECT</small><strong>PaperPilot</strong><span>Demo workspace</span></div><div class="metric-card"><small>SECURITY MODE</small><strong>GUARDIAN ON</strong><span>Approval-first controls</span></div><div class="metric-card"><small>PROVIDER</small><strong>NOT CONFIGURED</strong><span>No inference request will be sent</span></div></div><div class="wide-card"><div class="panel-heading"><strong>Quick launch</strong></div><div class="quick-launch"><button data-page="developer">⌘ <b>Developer Studio</b><small>Open coding workspace</small></button><button data-page="chat">◌ <b>AI Chat</b><small>Start a conversation</small></button><button data-page="security">⬡ <b>Security Center</b><small>Review permissions</small></button></div></div></section>
+      <section class="page-view placeholder-page" id="page-chat"><div class="page-title"><div class="eyebrow">ASSISTANT / CONVERSATION</div><h1>AI <span>Chat</span></h1><p>Conversational assistant interface. Connect the engine and configure a provider to enable live responses.</p></div><div class="wide-card empty-feature"><div class="feature-orb">◌</div><h2>Conversation workspace</h2><p>Chat integration is not connected in this UI build. No messages are sent externally.</p><button class="button button-primary" data-page="developer">Return to Developer Studio</button></div></section>
+      <section class="page-view placeholder-page" id="page-voice"><div class="page-title"><div class="eyebrow">ASSISTANT / VOICE</div><h1>Voice <span>Assistant</span></h1><p>Voice controls remain inactive until microphone permissions and the voice engine are integrated.</p></div><div class="wide-card empty-feature"><div class="voice-rings"><span></span><span></span><span></span></div><h2>Voice is paused</h2><p>Microphone access is not requested by this prototype.</p></div></section>
+      <section class="page-view placeholder-page" id="page-workflows"><div class="page-title"><div class="eyebrow">AUTOMATION / BUILDER</div><h1>Workflows</h1><p>Design and supervise repeatable, approval-aware automations.</p></div><div class="wide-card empty-feature"><div class="feature-orb">⑂</div><h2>Workflow builder integration pending</h2><p>Workflow execution is not available in this UI preview.</p></div></section>
+      <section class="page-view placeholder-page" id="page-tools"><div class="page-title"><div class="eyebrow">INTEGRATIONS / REGISTRY</div><h1>Tools & <span>Connectors</span></h1><p>Review connected capabilities and their permission boundaries.</p></div><div class="wide-card empty-feature"><div class="feature-orb">⎔</div><h2>Tool registry</h2><p>Connector discovery and permission APIs will be connected through the secure bridge.</p></div></section>
+      <section class="page-view placeholder-page" id="page-memory"><div class="page-title"><div class="eyebrow">KNOWLEDGE / MEMORY</div><h1>Knowledge & <span>Memory</span></h1><p>Review the knowledge ULTRON can use and retain.</p></div><div class="wide-card empty-feature"><div class="feature-orb">◉</div><h2>Memory controls</h2><p>Persistent memory APIs are not connected in this preview.</p></div></section>
+      <section class="page-view placeholder-page" id="page-files"><div class="page-title"><div class="eyebrow">KNOWLEDGE / FILES</div><h1>File <span>Intelligence</span></h1><p>Inspect and organize local documents with explicit workspace permissions.</p></div><div class="wide-card empty-feature"><div class="feature-orb">▤</div><h2>File workspace</h2><p>Local file access is disabled until the permission-scoped IPC integration is implemented.</p></div></section>
+      <section class="page-view placeholder-page" id="page-vision"><div class="page-title"><div class="eyebrow">PERCEPTION / VISION</div><h1>Screen <span>Vision</span></h1><p>On-demand visual analysis. Continuous screen capture is disabled by default.</p></div><div class="wide-card empty-feature"><div class="feature-orb">◎</div><h2>Capture is not active</h2><p>This prototype does not request or capture your screen.</p></div></section>
+      <section class="page-view placeholder-page" id="page-activity"><div class="page-title"><div class="eyebrow">SYSTEM / AUDIT</div><h1>Activity <span>History</span></h1><p>Review actions, approvals and execution outcomes.</p></div><div class="wide-card empty-feature"><div class="feature-orb">◷</div><h2>No activity recorded</h2><p>Audit events will appear here after backend integration.</p></div></section>
+      <section class="page-view placeholder-page" id="page-security"><div class="page-title"><div class="eyebrow">SYSTEM / PROTECTION</div><h1>Security <span>Center</span></h1><p>Guardian-first permissions, approvals and privacy controls.</p></div><div class="security-grid"><div class="metric-card"><small>GUARDIAN GATE</small><strong>ENABLED</strong><span>Approval-first UI state</span></div><div class="metric-card"><small>SCREEN CAPTURE</small><strong>OFF</strong><span>Explicit request required</span></div><div class="metric-card"><small>REMOTE ACCESS</small><strong>OFF</strong><span>No remote listener started by this UI</span></div><div class="metric-card"><small>SPEND LIMIT</small><strong>₹0</strong><span>No paid fallback</span></div></div><div class="wide-card empty-feature"><h2>Permission audit</h2><p>Live permission records require backend integration.</p></div></section>
+      <section class="page-view placeholder-page" id="page-settings"><div class="page-title"><div class="eyebrow">SYSTEM / PREFERENCES</div><h1>Settings</h1><p>Application configuration and privacy preferences.</p></div><div class="wide-card settings-list"><div><strong>Privacy mode</strong><span>Private local session</span><b>ON</b></div><div><strong>Maximum spend</strong><span>ULTRON application budget</span><b>₹0</b></div><div><strong>Automatic updates</strong><span id="update-label">Status supplied by desktop host</span><b id="update-state">—</b></div><div><strong>Cloud provider</strong><span>Configure provider outside this preview</span><b>NOT SET</b></div></div></section>
+    </main>
   </div>
-  <div class="card">
-    <div class="label">Auto-Updater</div>
-    <div class="val" id="update-state">Checking…</div>
-  </div>
-  <div class="row">
-    <button onclick="window.ultronDesktop.restartEngine()">Restart ULTRON</button>
-    <button onclick="window.ultronDesktop.checkUpdates()">Check for Updates</button>
-  </div>
-<script>
-  function render(data) {
-    if (data.engine) document.getElementById('engine-state').textContent = data.engine.toUpperCase();
-    if (data.updater) document.getElementById('update-state').textContent = data.updater.message || data.updater.state;
-  }
-  window.ultronDesktop.getStatus().then(render);
-  window.ultronDesktop.onEngineStatus((d) => render({ engine: d.state }));
-  window.ultronDesktop.onUpdateStatus((u) => render({ updater: u }));
-</script>
+
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+  <div class="modal-backdrop" id="modal-backdrop" hidden><div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-heading"><div><span class="eyebrow">ULTRON / WORKSPACE</span><h2 id="modal-title">Connect a project</h2></div><button class="icon-button" id="modal-close" aria-label="Close">×</button></div><p id="modal-description">Project access will be enabled only after the secure workspace picker and approval flow are connected.</p><div class="modal-note"><span>⌑</span><div><strong>Permission-first access</strong><small>No folder is opened or scanned by this preview.</small></div></div><div class="modal-actions"><button class="button button-quiet" id="modal-cancel">Close</button><button class="button button-primary" id="modal-confirm">Understood</button></div></div></div>
+  <script src="./renderer.js" defer></script>
 </body>
 </html>
