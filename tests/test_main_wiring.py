@@ -115,8 +115,10 @@ class MainWiring(unittest.TestCase):
         self.listener.kw["on_double_clap"](); self.assertIn(("wake",), self.ui.calls)
         self.ui.kw["on_toggle_mute_mic"](True); self.assertTrue(self.listener.paused)
 
-    def test_timer_then_silence_is_quiet(self):
+    def test_timer_requires_safe_mode_approval_then_silence_is_quiet(self):
         self.ui.kw["on_hud_message"]("set a timer for 5 minutes")
+        self.assertTrue(wait_for(lambda: any("Safe mode requires approval" in m[2] for m in self.msgs())))
+        self.ui.kw["on_hud_message"]("yes go ahead")
         self.assertTrue(wait_for(lambda: any("Timer set for 5 minutes" in m[2] for m in self.msgs())))
         self.ui.kw["on_hud_message"]("stop")
         n = len(self.msgs()); time.sleep(0.3); self.assertEqual(len(self.msgs()), n)
