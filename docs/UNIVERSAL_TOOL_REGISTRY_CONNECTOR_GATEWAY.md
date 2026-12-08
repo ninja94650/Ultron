@@ -1,7 +1,7 @@
 # Universal Tool Registry + Connector Gateway
 
 **Status:** Architecture baseline / implementation plan  
-**Target branch:** `feat/universal-tool-registry-plan`  
+**Target branch:** `feat/universal-tool-registry-gateway-plan`  
 **Default posture:** disabled, least privilege, explicit consent, zero-spend, deny by default
 
 ## 1. Purpose and scope
