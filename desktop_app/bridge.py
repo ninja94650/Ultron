@@ -177,13 +177,21 @@ class DesktopRuntime:
             on_text=lambda speaker, text: emit("voice.live.text", {"speaker":speaker,"text":text}),
             on_status=lambda message: emit("voice.live.status", {"state":"idle" if "is off" in message.lower() else ("active" if "connected" in message.lower() else "info"),"message":message}),
         )
-        self.live_listener = DoubleClapListener(
-            on_double_clap=lambda: self.voice.interrupt(),
-            on_transcript=lambda text: emit("voice.transcript", {"text":text}),
-            on_status=lambda message: emit("voice.live.status", {"state":"info","message":message}),
-            is_speaking=lambda: self.voice.is_speaking,
-            on_live_audio=self.live_session.push_audio,
-        )
+        previous_preload = os.getenv("WHISPER_PRELOAD")
+        os.environ["WHISPER_PRELOAD"] = "false"
+        try:
+            self.live_listener = DoubleClapListener(
+                on_double_clap=lambda: self.voice.interrupt(),
+                on_transcript=lambda text: emit("voice.transcript", {"text":text}),
+                on_status=lambda message: emit("voice.live.status", {"state":"info","message":message}),
+                is_speaking=lambda: self.voice.is_speaking,
+                on_live_audio=self.live_session.push_audio,
+            )
+        finally:
+            if previous_preload is None:
+                os.environ.pop("WHISPER_PRELOAD", None)
+            else:
+                os.environ["WHISPER_PRELOAD"] = previous_preload
         self.live_listener.start()
         if not self.live_listener.set_live_mode(True):
             self.live_listener.stop()
