@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
+import json
 import os
 import platform
 import secrets
@@ -43,7 +45,14 @@ class ApprovalRequest(BaseModel):
 
 class ConsentRequest(BaseModel):
     capability: str = Field(min_length=1, max_length=32)
+    tool_id: str = Field(min_length=1, max_length=128)
+    arguments: dict[str, Any] = Field(default_factory=dict)
     purpose: str = Field(min_length=3, max_length=240)
+
+
+def _arguments_digest(arguments: dict[str, Any]) -> str:
+    canonical = json.dumps(arguments, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 class EventHub:
@@ -111,7 +120,7 @@ def create_app(token: str | None = None) -> FastAPI:
     inference_gateway = LLMGateway()
     runtime = MissionGraphRuntime(registry=registry, guardian=guardian, audit=audit)
     events = EventHub()
-    consent_grants: dict[str, tuple[str, float]] = {}
+    consent_grants: dict[str, tuple[str, str, str, float]] = {}
     app.state.mode = OperationMode.SAFE
     for saved_event in audit.list_events(limit=500):
         if saved_event["event_type"] == "mode_changed":
@@ -198,11 +207,22 @@ def create_app(token: str | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         if body.capability not in GuardianPolicy.SENSITIVE_CONSENT_CAPABILITIES:
             raise HTTPException(status_code=400, detail="Unknown consent capability.")
+        try:
+            registered = registry.get(body.tool_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Consent target tool is not registered.") from exc
+        if not (registered.policy.external_transmission or registered.policy.requires_explicit_consent):
+            raise HTTPException(status_code=400, detail="This tool does not declare an external-data consent requirement.")
         grant_id = secrets.token_urlsafe(32)
-        consent_grants[grant_id] = (body.capability, time.monotonic() + 60)
+        consent_grants[grant_id] = (
+            body.capability,
+            body.tool_id,
+            _arguments_digest(body.arguments),
+            time.monotonic() + 60,
+        )
         audit.append(
             "explicit_consent_granted",
-            {"capability": body.capability, "purpose_length": len(body.purpose), "expires_in_seconds": 60},
+            {"capability": body.capability, "tool_id": body.tool_id, "purpose_length": len(body.purpose), "expires_in_seconds": 60},
             actor="user",
         )
         await events.publish("consent_granted", {"capability": body.capability, "expires_in_seconds": 60})
@@ -216,7 +236,13 @@ def create_app(token: str | None = None) -> FastAPI:
         consent_granted = False
         if body.capability:
             grant = consent_grants.pop(body.consent_id or "", None)
-            if grant and grant[0] == body.capability and grant[1] >= time.monotonic():
+            if (
+                grant
+                and grant[0] == body.capability
+                and grant[1] == body.tool_id
+                and grant[2] == _arguments_digest(body.arguments)
+                and grant[3] >= time.monotonic()
+            ):
                 consent_granted = True
         action_id = str(uuid.uuid4())
         try:
