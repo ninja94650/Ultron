@@ -178,7 +178,8 @@ class LLMGateway:
         routes = [candidates[name] for name in self.provider_order if name in candidates and candidates[name] is not None]
         if self.provider_pref not in ("auto", "cloud", ""):
             return []
-        return self._not_cooled(routes)
+        eligible_routes = self._not_cooled(routes)
+        return eligible_routes if self.allow_provider_failover else eligible_routes[:1]
     def _task_model(self, prefix: str, task: str, needs_vision: bool) -> str:
         lower = task.lower()
         suffixes: list[str] = []
