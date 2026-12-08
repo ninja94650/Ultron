@@ -65,7 +65,8 @@ Additional hard rules:
 - A tool not registered with a policy is rejected.
 - Shell, installs, arbitrary desktop control, file deletion and external messages must be Tier 2 or higher.
 - Credentials, operating-system settings and irreversible operations must be Tier 3.
-- Any paid action is blocked. Tier 3 approval cannot override the ₹0 budget.
+- Any paid action is blocked. Tier 3 approval cannot override the ₹0 budget. Model routing accepts only OpenRouter's free-only router or exact provider:model entries in the free-model allowlist.
+- Provider failover is disabled by default. When the primary free provider is rate-limited or unavailable, ULTRON stops rather than rotating to another account/provider.
 - Screen, microphone, camera and audio transmission require an explicit, capability-specific, single-use consent grant. Read-only classification does not waive privacy consent.
 - Dynamic skills and MCP tools are untrusted until registered with an explicit risk policy. Skill creation/editing is Tier 2.
 - Tier 3 confirmation is action-bound: the UI receives a fresh phrase containing the action ID suffix. Approval is not reusable for another action.
@@ -94,6 +95,7 @@ The renderer is not a security boundary. Approval is enforced in the Python serv
 - Each audit record contains the previous event hash and its own SHA-256 hash, making edits detectable during chain verification. This is tamper-evident, not a substitute for a signed remote audit service.
 - Pending approval requests are reconstructed from the audit trail and graph checkpoints after a restart.
 - Secrets and sensitive argument values are redacted from approval/audit payloads.
+- Provider credentials can be stored in Windows Credential Manager through the OS keyring adapter; environment variables are development/CI overrides only.
 
 ## 7. Local API
 
@@ -148,6 +150,7 @@ Only loopback binding is accepted. Do not expose this API through a router, tunn
 - Developer Studio UI is present, but its sample project tree/editor is still preview data. Real project access, code editing, Git operations, terminals and test execution are not connected to the new API yet.
 - The agent graph is a Mission Control visualization; the Scout → Architect → Developer → Security → Test multi-agent mission pipeline is not yet wired into this API runtime.
 - Voice confirmation is not implemented. Tier 3 currently requires typed confirmation.
+- Legacy screen inspection now requires a separate confirmation dialog before capture and cloud transmission. Gemini Live requires the explicit consent dialog plus an exact free-live-model allowlist entry.
 - Playwright, PyAutoGUI, MCP and runtime skill creation are not enabled by this milestone.
 - STOP is cooperative at tool boundaries; it cannot guarantee interruption of an uninterruptible OS or network call.
 - The local API and UI require Windows packaging and clean-install verification before a release can be considered ready.
