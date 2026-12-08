@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from core.audit_log import AuditLog
 from core.guardian import GuardianPolicy, OperationMode, RiskTier, ToolPolicy
+from core.llm_gateway import LLMGateway
 from core.mission_graph import MissionGraphRuntime
 from core.tool_registry import ExecutionContext, ToolRegistry
 
@@ -107,6 +108,7 @@ def create_app(token: str | None = None) -> FastAPI:
     audit = AuditLog()
     registry = ToolRegistry()
     guardian = GuardianPolicy()
+    inference_gateway = LLMGateway()
     runtime = MissionGraphRuntime(registry=registry, guardian=guardian, audit=audit)
     events = EventHub()
     consent_grants: dict[str, tuple[str, float]] = {}
@@ -132,6 +134,7 @@ def create_app(token: str | None = None) -> FastAPI:
             "platform": sys.platform,
             "spend_limit_usd": "0",
             "mode": app.state.mode.value,
+            "inference": inference_gateway.status(),
         }
 
     registry.register(
@@ -164,6 +167,7 @@ def create_app(token: str | None = None) -> FastAPI:
             "spend_limit_usd": "0",
             "engine": "running",
             "pending_approvals": runtime.list_pending_approvals(),
+            "inference": inference_gateway.status(),
             "recent_events": events.recent()[-20:],
         }
 
