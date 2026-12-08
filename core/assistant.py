@@ -330,14 +330,18 @@ class UltronAssistant:
         h = honorific()
         if source == "voice":
             self._say_now(f"One moment, {h}.")
-        raw = self.tools.call(
+        gated = self._call_tool_gated(
             "inspect_screen",
             {
                 "question": intent.args.get("question", ""),
                 "mode": intent.args.get("mode", "general"),
                 "reuse_last": "true" if intent.args.get("reuse_last") else "",
             },
+            source, tainted=False,
         )
+        if gated.handled_by == "security" or gated.expects_reply:
+            return gated
+        raw = gated.text
         analysis = raw[len(_SCREEN_PREFIX):] if raw.startswith(_SCREEN_PREFIX) else raw
         if analysis.startswith("Screen vision failed") or raw.startswith("Tool '"):
             return AssistantReply(analysis, spoken=f"I could not analyse the screen, {h}.", intent="screen")
@@ -425,7 +429,10 @@ class UltronAssistant:
         return AssistantReply(result, intent="weather", expects_reply=result.startswith("Which city"))
 
     def _do_clipboard(self, intent: Intent, source: str) -> AssistantReply:
-        raw = self.tools.call("read_clipboard")
+        gated = self._call_tool_gated("read_clipboard", {}, source, tainted=False)
+        if gated.handled_by == "security" or gated.expects_reply:
+            return gated
+        raw = gated.text
         if raw.startswith("Tool '") or raw == "The clipboard is empty.":
             return AssistantReply(raw, intent="clipboard")
         content = raw.split("): ", 1)[-1] if raw.startswith("Clipboard contents") else raw
