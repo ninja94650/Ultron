@@ -3,7 +3,7 @@
 Pipeline for every utterance
 ----------------------------
 1. Pending confirmation / clarification ("Shall I proceed, sir?", "When shall I remind you?")
-2. Offline intent router (core/intents.py) -> instant, works with Ollama down
+2. Offline intent router (core/intents.py) -> instant, works when cloud inference is unavailable
 3. Tool-using language model loop (JSON protocol, max 4 tool steps)
 4. Graceful fallback when no model is reachable
 
