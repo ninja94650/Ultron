@@ -1,13 +1,13 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from enum import IntEnum, StrEnum
+from enum import Enum, IntEnum
 from typing import Mapping
 class RiskTier(IntEnum):
     READ_ONLY=0
     REVERSIBLE=1
     SENSITIVE=2
     CRITICAL=3
-class PermissionMode(StrEnum):
+class PermissionMode(str,Enum):
     ASSIST="assist"
     SAFE="safe"
 @dataclass(frozen=True)
