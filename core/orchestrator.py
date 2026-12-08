@@ -10,8 +10,6 @@ from __future__ import annotations
 import json
 import logging
 import re
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -165,20 +163,14 @@ class _MissionRunner:
         test_files = list(Path(proj_dir).rglob("test_*.py"))
         if not test_files:
             return {**state, "test_summary": "Blueprint and security audit generated (no test_*.py files found).", "tests_passed": True}
-        try:
-            proc = subprocess.run(
-                [sys.executable, "-m", "unittest", "discover", "-s", ".", "-v"],
-                cwd=proj_dir,
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-            passed = proc.returncode == 0
-            status = "PASSED" if passed else f"FAILED (exit {proc.returncode})"
-            tail = (proc.stdout + "\n" + proc.stderr).strip()[-600:]
-            return {**state, "test_summary": f"Tests {status}:\n{tail}", "tests_passed": passed}
-        except Exception as exc:
-            return {**state, "test_summary": f"Test execution error: {exc}", "tests_passed": False}
+        return {
+            **state,
+            "test_summary": (
+                "Tests were not executed. A disposable, network-restricted code-runner is not connected; "
+                "ULTRON will not execute generated or project-supplied code directly on the host."
+            ),
+            "tests_passed": False,
+        }
 
     def delivery(self, state: MissionState) -> MissionState:
         pkg = (
