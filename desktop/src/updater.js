@@ -168,6 +168,9 @@ function createUpdater({
   });
 
   async function checkNow() {
+    if (process.env.ULTRON_UPDATES_ENABLED !== 'true') {
+      return publish({ state: 'disabled', message: 'Automatic updates are disabled until secure private-release access is configured.' });
+    }
     if (!status.enabled) {
       return publish({ state: 'disabled', message: 'Automatic updates are disabled in Settings.' });
     }
@@ -194,6 +197,9 @@ function createUpdater({
     if (initialized) return getStatus();
     initialized = true;
     await loadPreference();
+    if (process.env.ULTRON_UPDATES_ENABLED !== 'true') {
+      return publish({ state: 'disabled', message: 'Automatic updates are disabled until secure private-release access is configured.' });
+    }
     if (!status.enabled) {
       return publish({ state: 'disabled', message: 'Automatic updates are disabled.' });
     }
