@@ -12,6 +12,8 @@ test('Mission Control UI exposes Guardian modes, approvals and STOP', () => {
   assert.match(html, /id="global-stop"/);
   assert.match(html, /id="approval-list"/);
   assert.match(html, /id="agent-flow"/);
+  assert.match(html, /id="provider-name"/);
+  assert.match(renderer, /state\.inference/);
   assert.match(renderer, /\/api\/approvals\//);
   assert.match(renderer, /\/api\/stop/);
   assert.match(renderer, /event\.key === 'Escape'/);
