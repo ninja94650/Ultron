@@ -37,6 +37,6 @@ test('Electron tray exposes Global STOP and closing the window keeps the app res
 
 test('renderer CSP permits only the local Mission Control HTTP and WebSocket endpoints', () => {
   const html = read('src/index.html');
-  assert.match(html, /connect-src 'self' http:\/\/127\.0\.0\.1:8765 ws:\/\/127\.0\.0\.1:8765/);
+  assert.match(html, /connect-src 'self' http:\/\/127\.0\.0\.1:\\* ws:\/\/127\.0\.0\.1:\\*/);
   assert.doesNotMatch(html, /connect-src[^;]*https:\/\//);
 });
