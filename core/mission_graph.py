@@ -252,10 +252,10 @@ class MissionGraphRuntime:
     def stop_all(self) -> dict[str, int]:
         # Signal running tools first. Tool handlers must call context.checkpoint()
         # before each side effect so STOP remains cooperative and predictable.
-        active_count = len(self._stop_events)
+        pending_ids = [item["action_id"] for item in self.list_pending_approvals()]
+        active_count = max(0, len(self._stop_events) - len(pending_ids))
         for event in list(self._stop_events.values()):
             event.set()
-        pending_ids = [item["action_id"] for item in self.list_pending_approvals()]
         for action_id in pending_ids:
             self.audit.append(
                 "action_cancelled",
