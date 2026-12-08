@@ -36,6 +36,7 @@ class MissionControlApiTests(unittest.TestCase):
                     description="Analyze the selected screen",
                     risk_tier=RiskTier.READ_ONLY,
                     external_transmission=True,
+                    required_capabilities=("screen",),
                 ),
                 screen_handler,
             )
