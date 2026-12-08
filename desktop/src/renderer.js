@@ -413,9 +413,6 @@ Install dependencies, then run the development server.
     $('#mode-select').value = state.mode;
     $('#overview-mode').textContent = state.mode.toUpperCase();
     renderApprovals(state.pending_approvals || []);
-    (state.recent_events || []).slice(-8).forEach((event) => {
-      addMissionEvent(event.event_type, event.payload, event.occurred_at);
-    });
   }
 
   async function stopMission() {
@@ -451,6 +448,11 @@ Install dependencies, then run the development server.
       }
       if (!ready) throw new Error('Local Mission Control engine did not become ready.');
       await refreshMissionState();
+      const auditSnapshot = await missionRequest('/api/audit?limit=12');
+      (auditSnapshot.events || []).slice().reverse().forEach((event) => {
+        addMissionEvent(event.event_type, event.payload, event.occurred_at);
+      });
+      $('#overview-engine').textContent = 'ONLINE';
       addMissionEvent('engine_connected', { status: 'ready' });
       const socketUrl = missionConfig.baseUrl.replace(/^http/, 'ws') +
         '/ws/events?token=' + encodeURIComponent(missionConfig.token);
