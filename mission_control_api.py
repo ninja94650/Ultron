@@ -257,10 +257,10 @@ def create_app(token: str | None = None) -> FastAPI:
 
     @app.post("/api/stop")
     async def global_stop(_: None = __import__("fastapi").Depends(authenticate)) -> dict[str, Any]:
-        cancelled = await asyncio.to_thread(runtime.stop_all)
-        audit.append("global_stop_requested", {"pending_approvals_cancelled": cancelled}, actor="user")
-        await events.publish("global_stop", {"pending_approvals_cancelled": cancelled})
-        return {"stopped": True, "pending_approvals_cancelled": cancelled}
+        stop_result = await asyncio.to_thread(runtime.stop_all)
+        audit.append("global_stop_requested", stop_result, actor="user")
+        await events.publish("global_stop", stop_result)
+        return {"stopped": True, **stop_result}
 
     @app.get("/api/audit")
     async def get_audit(
