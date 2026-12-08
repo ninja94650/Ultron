@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' http://127.0.0.1:8765 ws://127.0.0.1:8765; object-src 'none'; base-uri 'self'; form-action 'none'">
   <title>ULTRON — Developer Studio</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
@@ -23,7 +23,7 @@
       </div>
       <div class="nav-label">WORKSPACE</div>
       <nav class="primary-nav" aria-label="Main navigation">
-        <button class="nav-item" data-page="overview"><span class="nav-icon">◈</span><span>Command Center</span></button>
+        <button class="nav-item" data-page="overview"><span class="nav-icon">◈</span><span>Mission Control</span></button>
         <button class="nav-item" data-page="chat"><span class="nav-icon">◌</span><span>AI Chat</span></button>
         <button class="nav-item" data-page="voice"><span class="nav-icon">≋</span><span>Voice Assistant</span></button>
         <button class="nav-item active" data-page="developer"><span class="nav-icon">⌘</span><span>Developer Studio</span><span class="nav-pill">CORE</span></button>
@@ -50,6 +50,8 @@
         <div class="breadcrumbs"><span>ULTRON</span><b>/</b><strong id="breadcrumb-current">Developer Studio</strong></div>
         <div class="topbar-actions">
           <div class="privacy-chip"><span class="tiny-lock">⌑</span> PRIVATE SESSION</div>
+          <div class="mode-control"><label for="mode-select">MODE</label><select id="mode-select" aria-label="Guardian operating mode"><option value="safe">SAFE</option><option value="assist">ASSIST</option></select></div>
+          <button class="stop-button" id="global-stop" title="Cancel active ULTRON work (Esc)">■ <span>STOP</span></button>
           <div class="provider-chip"><span class="status-dot"></span><span>Cloud provider</span><b>Not configured</b></div>
           <button class="icon-button top-icon" aria-label="Notifications">♧<i class="notification-dot"></i></button>
           <button class="icon-button top-icon" aria-label="Settings" data-page="settings">⚙</button>
@@ -134,7 +136,37 @@
         <div class="studio-footer"><span><i class="status-dot"></i> Local UI preview</span><span>Guardian controls <b>ON</b></span><span>Cloud inference <b>not configured</b></span><span class="footer-spacer"></span><span>ULTRON Developer Studio <b>0.1</b></span></div>
       </section>
 
-      <section class="page-view placeholder-page" id="page-overview"><div class="page-title"><div class="eyebrow">SYSTEM / OVERVIEW</div><h1>Command <span>Center</span></h1><p>Your operational overview for the ULTRON assistant.</p></div><div class="overview-grid"><div class="metric-card"><small>ENGINE STATUS</small><strong id="overview-engine">CONNECTING</strong><span>Local assistant runtime</span></div><div class="metric-card"><small>ACTIVE PROJECT</small><strong>PaperPilot</strong><span>Demo workspace</span></div><div class="metric-card"><small>SECURITY MODE</small><strong>GUARDIAN ON</strong><span>Approval-first controls</span></div><div class="metric-card"><small>PROVIDER</small><strong>NOT CONFIGURED</strong><span>No inference request will be sent</span></div></div><div class="wide-card"><div class="panel-heading"><strong>Quick launch</strong></div><div class="quick-launch"><button data-page="developer">⌘ <b>Developer Studio</b><small>Open coding workspace</small></button><button data-page="chat">◌ <b>AI Chat</b><small>Start a conversation</small></button><button data-page="security">⬡ <b>Security Center</b><small>Review permissions</small></button></div></div></section>
+      <section class="page-view placeholder-page" id="page-overview">
+        <div class="page-title"><div class="eyebrow">SYSTEM / ORCHESTRATION</div><h1>Mission <span>Control</span></h1><p>One command surface for every ULTRON workspace. Developer Studio remains a primary engineering workspace.</p></div>
+        <div class="overview-grid">
+          <div class="metric-card"><small>ENGINE STATUS</small><strong id="overview-engine">CONNECTING</strong><span>Local Mission Control runtime</span></div>
+          <div class="metric-card"><small>ACTIVE WORKSPACE</small><strong>Developer Studio</strong><span>Primary engineering workspace</span></div>
+          <div class="metric-card"><small>GUARDIAN MODE</small><strong id="overview-mode">SAFE</strong><span>Backend-enforced permission policy</span></div>
+          <div class="metric-card"><small>SPEND LIMIT</small><strong>₹0</strong><span>Paid actions are blocked</span></div>
+        </div>
+        <div class="mission-layout">
+          <section class="wide-card mission-graph-card">
+            <div class="mission-card-heading"><div><span class="panel-kicker">LIVE ORCHESTRATION</span><strong>Agent execution graph</strong></div><span class="live-state"><i></i> IDLE</span></div>
+            <div class="agent-flow" id="agent-flow">
+              <div class="agent-node"><span class="agent-node-icon">⌕</span><strong>Scout</strong><small>Discover context</small></div><span class="flow-arrow">→</span>
+              <div class="agent-node"><span class="agent-node-icon">◇</span><strong>Architect</strong><small>Plan solution</small></div><span class="flow-arrow">→</span>
+              <div class="agent-node primary"><span class="agent-node-icon">⌘</span><strong>Developer</strong><small>Build in Studio</small></div><span class="flow-arrow">→</span>
+              <div class="agent-node"><span class="agent-node-icon">⬡</span><strong>Security</strong><small>Review changes</small></div><span class="flow-arrow">→</span>
+              <div class="agent-node"><span class="agent-node-icon">✓</span><strong>Test</strong><small>Verify outcome</small></div>
+            </div>
+            <div class="mission-graph-foot"><span id="mission-status">No active mission</span><button class="text-action" data-page="developer">Open Developer Studio ↗</button></div>
+          </section>
+          <section class="wide-card approvals-card">
+            <div class="mission-card-heading"><div><span class="panel-kicker">GUARDIAN GATE</span><strong>Pending approvals</strong></div><span class="count-badge" id="approval-count">0</span></div>
+            <div class="approval-list" id="approval-list"><div class="empty-state"><span>⌑</span><strong>All clear</strong><small>Risky actions will pause here for your approval.</small></div></div>
+          </section>
+          <section class="wide-card event-card">
+            <div class="mission-card-heading"><div><span class="panel-kicker">REAL-TIME EVENTS</span><strong>Mission activity</strong></div><button class="text-action" data-page="activity">View audit log ↗</button></div>
+            <div class="event-list" id="mission-events"><div class="event-empty">Waiting for the local engine connection…</div></div>
+          </section>
+        </div>
+        <div class="wide-card"><div class="panel-heading"><strong>Primary workspaces</strong></div><div class="quick-launch"><button data-page="developer">⌘ <b>Developer Studio</b><small>Full project-aware engineering workspace</small></button><button data-page="chat">◌ <b>AI Chat</b><small>Assistant conversations</small></button><button data-page="security">⬡ <b>Security Center</b><small>Permissions, Guardian and privacy</small></button></div></div>
+      </section>
       <section class="page-view placeholder-page" id="page-chat"><div class="page-title"><div class="eyebrow">ASSISTANT / CONVERSATION</div><h1>AI <span>Chat</span></h1><p>Conversational assistant interface. Connect the engine and configure a provider to enable live responses.</p></div><div class="wide-card empty-feature"><div class="feature-orb">◌</div><h2>Conversation workspace</h2><p>Chat integration is not connected in this UI build. No messages are sent externally.</p><button class="button button-primary" data-page="developer">Return to Developer Studio</button></div></section>
       <section class="page-view placeholder-page" id="page-voice"><div class="page-title"><div class="eyebrow">ASSISTANT / VOICE</div><h1>Voice <span>Assistant</span></h1><p>Voice controls remain inactive until microphone permissions and the voice engine are integrated.</p></div><div class="wide-card empty-feature"><div class="voice-rings"><span></span><span></span><span></span></div><h2>Voice is paused</h2><p>Microphone access is not requested by this prototype.</p></div></section>
       <section class="page-view placeholder-page" id="page-workflows"><div class="page-title"><div class="eyebrow">AUTOMATION / BUILDER</div><h1>Workflows</h1><p>Design and supervise repeatable, approval-aware automations.</p></div><div class="wide-card empty-feature"><div class="feature-orb">⑂</div><h2>Workflow builder integration pending</h2><p>Workflow execution is not available in this UI preview.</p></div></section>
