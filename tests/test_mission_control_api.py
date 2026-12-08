@@ -71,6 +71,39 @@ class MissionControlApiTests(unittest.TestCase):
                 self.assertEqual(action.json()["status"], "completed")
                 self.assertEqual(action.json()["result"]["spend_limit_usd"], "0")
 
+                mismatched_grant = client.post(
+                    "/api/consent",
+                    headers={"X-ULTRON-Token": token},
+                    json={
+                        "capability": "screen",
+                        "tool_id": "vision.analyze",
+                        "arguments": {"monitor": 1},
+                        "purpose": "Analyze the selected screen",
+                    },
+                ).json()["consent_id"]
+                mismatched_action = client.post(
+                    "/api/actions",
+                    headers={"X-ULTRON-Token": token},
+                    json={
+                        "tool_id": "vision.analyze",
+                        "arguments": {"monitor": 2},
+                        "capability": "screen",
+                        "consent_id": mismatched_grant,
+                    },
+                )
+                self.assertEqual(mismatched_action.json()["status"], "blocked")
+                mismatched_replay = client.post(
+                    "/api/actions",
+                    headers={"X-ULTRON-Token": token},
+                    json={
+                        "tool_id": "vision.analyze",
+                        "arguments": {"monitor": 1},
+                        "capability": "screen",
+                        "consent_id": mismatched_grant,
+                    },
+                )
+                self.assertEqual(mismatched_replay.json()["status"], "blocked")
+
                 consent = client.post(
                     "/api/consent",
                     headers={"X-ULTRON-Token": token},
