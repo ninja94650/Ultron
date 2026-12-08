@@ -100,7 +100,7 @@ def create_app(token: str | None = None) -> FastAPI:
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["null"],
+        allow_origins=["null", "file://"],
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "OPTIONS"],
         allow_headers=["Content-Type", "X-ULTRON-Token"],
