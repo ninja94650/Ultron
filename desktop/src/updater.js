@@ -168,11 +168,14 @@ function createUpdater({
   });
 
   async function checkNow() {
-    if (!status.enabled) {
-      return publish({ state: 'disabled', message: 'Automatic updates are disabled in Settings.' });
-    }
     if (!app.isPackaged) {
       return publish({ state: 'development', message: 'Automatic updates are available in installed builds.' });
+    }
+    if (process.env.ULTRON_UPDATES_ENABLED !== 'true') {
+      return publish({ state: 'disabled', message: 'Automatic updates are disabled until secure private-release access is configured.' });
+    }
+    if (!status.enabled) {
+      return publish({ state: 'disabled', message: 'Automatic updates are disabled in Settings.' });
     }
     if (checking || status.state === 'downloading' || status.state === 'ready') return getStatus();
     checking = true;
@@ -194,11 +197,14 @@ function createUpdater({
     if (initialized) return getStatus();
     initialized = true;
     await loadPreference();
-    if (!status.enabled) {
-      return publish({ state: 'disabled', message: 'Automatic updates are disabled.' });
-    }
     if (!app.isPackaged) {
       return publish({ state: 'development', message: 'Development mode (install build for auto-updates).' });
+    }
+    if (process.env.ULTRON_UPDATES_ENABLED !== 'true') {
+      return publish({ state: 'disabled', message: 'Automatic updates are disabled until secure private-release access is configured.' });
+    }
+    if (!status.enabled) {
+      return publish({ state: 'disabled', message: 'Automatic updates are disabled.' });
     }
     startTimer();
     return checkNow();
