@@ -95,6 +95,7 @@ async function sendGlobalStop() {
     const response = await fetch(`http://${API_HOST}:${API_PORT}/api/stop`, {
       method: 'POST',
       headers: { 'X-ULTRON-Token': API_TOKEN },
+      signal: AbortSignal.timeout(1500),
     });
     return response.ok;
   } catch {
@@ -115,7 +116,12 @@ async function createTray() {
         }
       }},
       { type: 'separator' },
-      { label: 'GLOBAL STOP — cancel active work', click: () => { void sendGlobalStop(); }},
+      { label: 'GLOBAL STOP — cancel active work', click: async () => {
+        const stopped = await sendGlobalStop();
+        if (!stopped) {
+          await dialog.showMessageBox({ type: 'warning', message: 'ULTRON could not reach Mission Control. No STOP acknowledgement was received.' });
+        }
+      }},
       { type: 'separator' },
       { label: 'Quit ULTRON', click: () => { isQuitting = true; app.quit(); }},
     ]));
@@ -149,9 +155,11 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
   mainWindow.on('close', (event) => {
-    if (!isQuitting) {
+    if (!isQuitting && tray) {
       event.preventDefault();
       mainWindow.hide();
+    } else {
+      isQuitting = true;
     }
   });
 }
