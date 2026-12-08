@@ -43,8 +43,10 @@ class DesktopRuntime:
         from tools.skills_manager import SkillsManager
         from tools.system_tools import build_tools
         from tools.workspace_writer import WorkspaceWriter
+        from voice.tts_engine import UltronVoiceEngine
 
         self.memory = UltronMemoryStore()
+        self.voice = UltronVoiceEngine()
         self.sentinel = Sentinel(on_alert=lambda a: emit("alert", {"severity": getattr(a, "severity", "info"), "message": getattr(a, "message", "System alert")}))
         self.scheduler = ReminderScheduler(on_fire=lambda r: emit("reminder", {"text": getattr(r, "text", "Reminder"), "kind": getattr(r, "kind", "reminder")}))
         self.skills = SkillsManager("skills")
@@ -64,7 +66,7 @@ class DesktopRuntime:
 
         self.tools = build_tools(self.memory, self.scheduler, self.sentinel, inspect_screen=inspect_screen,
                                  start_mission=start_mission, get_latest_workspace=lambda: self.latest_workspace)
-        self.assistant = UltronAssistant(memory=self.memory, tools=self.tools, llm=ChatLLM(), voice=None,
+        self.assistant = UltronAssistant(memory=self.memory, tools=self.tools, llm=ChatLLM(), voice=self.voice,
                                          scheduler=self.scheduler, sentinel=self.sentinel,
                                          auto_confirm=lambda: False, speak_text_replies=False)
         self.scheduler.start()
@@ -115,7 +117,8 @@ class DesktopRuntime:
         if command == "chat.send":
             text = str(data.get("text","")).strip()
             if not text or len(text)>12000: raise ValueError("Message is empty or too long.")
-            reply = self.assistant.handle(text, source="text")
+            source = "voice" if data.get("source") == "voice" else "text"
+            reply = self.assistant.handle(text, source=source)
             emit("chat.reply", {"text":reply.text,"intent":reply.intent,"handled_by":reply.handled_by,
                                 "expects_reply":reply.expects_reply,"silent":reply.silent})
         elif command == "status.get":
@@ -171,7 +174,7 @@ class DesktopRuntime:
                 transcript = " ".join(s.text.strip() for s in segments).strip()
                 if transcript:
                     emit("voice.transcript", {"text":transcript})
-                    self.handle({"command":"chat.send","payload":{"text":transcript}})
+                    self.handle({"command":"chat.send","payload":{"text":transcript,"source":"voice"}})
                 else: emit("voice.status", {"state":"idle","message":"I did not catch that. Try again."})
             except Exception as exc:
                 emit("voice.status", {"state":"error","message":"Voice input unavailable ("+type(exc).__name__+")."})
@@ -183,7 +186,7 @@ class DesktopRuntime:
         self._closed=True
         self._status_stop.set()
         try:
-            self.tools.shutdown(); self.assistant.shutdown(); self.scheduler.stop(); self.sentinel.stop()
+            self.tools.shutdown(); self.assistant.shutdown(); self.scheduler.stop(); self.sentinel.stop(); self.voice.shutdown()
         finally: emit("shutdown", {"state":"stopped"})
 
 def main() -> None:
