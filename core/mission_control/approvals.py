@@ -50,3 +50,10 @@ class ApprovalManager:
         with self._lock: req=self._pending.pop(request_id,None)
         if req is None: return False
         self.audit.record("approval_denied",req.action_id,actor=actor,details={"tool":req.tool_name}); return True
+    def expire_request(self,request_id: str) -> bool:
+        with self._lock:
+            req=self._pending.pop(request_id,None)
+            self._granted.pop(request_id,None)
+        if req is None: return False
+        self.audit.record("approval_expired",req.action_id,details={"tool":req.tool_name})
+        return True
