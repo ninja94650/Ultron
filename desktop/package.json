@@ -1,15 +1,15 @@
 {
   "name": "ultron-desktop",
   "version": "0.1.0",
-  "description": "ULTRON — Installable Windows desktop launcher & auto-updater",
+  "description": "ULTRON — Windows desktop application and updater",
   "author": "ninja94650",
   "license": "UNLICENSED",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/updater.test.js",
+    "test": "node --test tests/*.test.js",
     "dist:win": "electron-builder --win nsis --publish never",
-    "release": "npm test && npm version patch -m \"Release v%s\" && git push --follow-tags"
+    "release": "npm test && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "electron-updater": "^6.3.9"
@@ -24,6 +24,15 @@
     "files": [
       "src/**/*",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "engine-build",
+        "to": "engine",
+        "filter": [
+          "**/*"
+        ]
+      }
     ],
     "directories": {
       "output": "dist"
@@ -41,8 +50,9 @@
       "artifactName": "ULTRON-Setup-${version}.${ext}"
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false
     }
