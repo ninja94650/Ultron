@@ -412,6 +412,11 @@ Install dependencies, then run the development server.
     const state = await missionRequest('/api/state');
     $('#mode-select').value = state.mode;
     $('#overview-mode').textContent = state.mode.toUpperCase();
+    const inference = state.inference || {};
+    const primaryProvider = (inference.providers || [])[0];
+    $('#provider-state').textContent = primaryProvider ? String(primaryProvider.provider).toUpperCase() : 'Free-only inference';
+    $('#provider-name').textContent = primaryProvider ? String(primaryProvider.model) : 'Not configured';
+    $('.provider-chip .status-dot').style.background = primaryProvider ? '#5bd5a2' : '#d9a85f';
     renderApprovals(state.pending_approvals || []);
   }
 
