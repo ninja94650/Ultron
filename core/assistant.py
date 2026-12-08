@@ -124,7 +124,7 @@ class UltronAssistant:
             'open_app': RiskTier.REVERSIBLE, 'open_url': RiskTier.REVERSIBLE,
             'set_reminder': RiskTier.REVERSIBLE, 'set_timer': RiskTier.REVERSIBLE,
             'remember': RiskTier.REVERSIBLE, 'cancel_reminder': RiskTier.REVERSIBLE,
-            'forget': RiskTier.SENSITIVE, 'start_mission': RiskTier.SENSITIVE,
+            'forget': RiskTier.CRITICAL, 'start_mission': RiskTier.SENSITIVE,
         }
         specs = []
         for tool_name in tools.names():
@@ -133,8 +133,8 @@ class UltronAssistant:
             specs.append(ToolSpec(name=tool_name, tier=tier, description=tool.description,
                 external_transmission=tool_name in {'inspect_screen', 'read_clipboard'},
                 reversible=tier == RiskTier.REVERSIBLE, enabled=tool_name != 'start_mission'))
-        specs.append(ToolSpec('memory.delete', RiskTier.SENSITIVE, 'Delete saved user memories'))
-        specs.append(ToolSpec('memory.clear_conversation', RiskTier.SENSITIVE, 'Clear conversation history'))
+        specs.append(ToolSpec('memory.delete', RiskTier.CRITICAL, 'Delete saved user memories'))
+        specs.append(ToolSpec('memory.clear_conversation', RiskTier.CRITICAL, 'Clear conversation history'))
         specs.append(ToolSpec('sentinel.toggle', RiskTier.CRITICAL, 'Change background system monitoring state'))
         self.mission_policy = PolicyEngine(MissionToolRegistry(tuple(specs)))
 
