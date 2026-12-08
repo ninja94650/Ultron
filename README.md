@@ -54,4 +54,4 @@ Mission Control is the shared execution and safety shell for ULTRON. Developer S
 
 See [docs/MISSION_CONTROL_ARCHITECTURE.md](docs/MISSION_CONTROL_ARCHITECTURE.md) for the architecture, API contract, implementation boundaries and remaining integration work.
 
-**Foundation status:** the registry currently exposes only a local status tool. Developer Studio's sample editor remains preview data until real project access and code tools are connected. This milestone does not enable arbitrary shell, browser automation, desktop control, MCP execution, voice confirmation or public remote access.
+**Foundation status:** the registry currently exposes only a local status tool. Developer Studio's sample editor remains preview data until real project access and code tools are connected. The older Python HUD/tool path has not yet been migrated to this Guardian registry; the packaged Electron launcher starts the new API-only mode. Generated tests are not executed on the host until a disposable sandbox runner exists. This milestone does not enable arbitrary shell, browser automation, desktop control, MCP execution, voice confirmation or public remote access.
