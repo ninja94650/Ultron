@@ -168,14 +168,14 @@ def create_app(token: str | None = None) -> FastAPI:
         }
 
     @app.put("/api/mode")
-    async def set_mode(body: ModeRequest, _: None = __import__("fastapi").Depends(authenticate)) -> dict[str, str]:
+    async def set_mode(body: ModeRequest, _: None = Depends(authenticate)) -> dict[str, str]:
         app.state.mode = body.mode
         audit.append("mode_changed", {"mode": body.mode.value}, actor="user")
         await events.publish("mode_changed", {"mode": body.mode.value})
         return {"mode": body.mode.value}
 
     @app.get("/api/tools")
-    async def list_tools(_: None = __import__("fastapi").Depends(authenticate)) -> list[dict[str, Any]]:
+    async def list_tools(_: None = Depends(authenticate)) -> list[dict[str, Any]]:
         return [
             {
                 "tool_id": item.tool_id,
@@ -190,7 +190,7 @@ def create_app(token: str | None = None) -> FastAPI:
     @app.post("/api/consent")
     async def grant_consent(
         body: ConsentRequest,
-        _: None = __import__("fastapi").Depends(authenticate),
+        _: None = Depends(authenticate),
     ) -> dict[str, Any]:
         if body.capability not in GuardianPolicy.SENSITIVE_CONSENT_CAPABILITIES:
             raise HTTPException(status_code=400, detail="Unknown consent capability.")
@@ -207,7 +207,7 @@ def create_app(token: str | None = None) -> FastAPI:
     @app.post("/api/actions")
     async def create_action(
         body: ActionRequest,
-        _: None = __import__("fastapi").Depends(authenticate),
+        _: None = Depends(authenticate),
     ) -> dict[str, Any]:
         consent_granted = False
         if body.capability:
@@ -234,14 +234,14 @@ def create_app(token: str | None = None) -> FastAPI:
         return {"action_id": action_id, **result}
 
     @app.get("/api/approvals")
-    async def list_approvals(_: None = __import__("fastapi").Depends(authenticate)) -> list[dict[str, Any]]:
+    async def list_approvals(_: None = Depends(authenticate)) -> list[dict[str, Any]]:
         return runtime.list_pending_approvals()
 
     @app.post("/api/approvals/{action_id}")
     async def decide_approval(
         action_id: str,
         body: ApprovalRequest,
-        _: None = __import__("fastapi").Depends(authenticate),
+        _: None = Depends(authenticate),
     ) -> dict[str, Any]:
         try:
             result = await asyncio.to_thread(
@@ -256,7 +256,7 @@ def create_app(token: str | None = None) -> FastAPI:
         return {"action_id": action_id, **result}
 
     @app.post("/api/stop")
-    async def global_stop(_: None = __import__("fastapi").Depends(authenticate)) -> dict[str, Any]:
+    async def global_stop(_: None = Depends(authenticate)) -> dict[str, Any]:
         stop_result = await asyncio.to_thread(runtime.stop_all)
         audit.append("global_stop_requested", stop_result, actor="user")
         await events.publish("global_stop", stop_result)
@@ -265,7 +265,7 @@ def create_app(token: str | None = None) -> FastAPI:
     @app.get("/api/audit")
     async def get_audit(
         limit: int = 100,
-        _: None = __import__("fastapi").Depends(authenticate),
+        _: None = Depends(authenticate),
     ) -> dict[str, Any]:
         return {"events": audit.list_events(limit=limit), "chain_valid": audit.verify_chain()}
 
