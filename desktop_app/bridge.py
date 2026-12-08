@@ -52,6 +52,7 @@ class DesktopRuntime:
         self._voice_lock = threading.Lock()
         self._whisper_model = None
         self._closed = False
+        self._status_stop = threading.Event()
 
         def inspect_screen(question: str, mode: str, reuse_last: bool) -> dict[str, Any]:
             return analyze_screen(question=question, mode=mode, reuse_last=reuse_last)
@@ -65,6 +66,8 @@ class DesktopRuntime:
                                          auto_confirm=lambda: False, speak_text_replies=False)
         self.scheduler.start()
         self.sentinel.start()
+        self._status_thread = threading.Thread(target=self._status_loop, name="ultron-desktop-status", daemon=True)
+        self._status_thread.start()
         emit("ready", {"name":"ULTRON","state":"online","model_policy":"verified-free-cloud-only",
                        "voice_input":"push-to-talk-local-whisper","desktop_control":"approval-gated-disabled-by-default"})
 
@@ -87,6 +90,13 @@ class DesktopRuntime:
                              "summary":str(result.get("client_package",""))[:5000]})
         except Exception as exc:
             emit("mission", {"state":"failed","error":type(exc).__name__})
+
+    def _status_loop(self) -> None:
+        while not self._status_stop.wait(5.0):
+            try:
+                emit("status", self.status())
+            except Exception:
+                emit("diagnostic", {"message": "System telemetry is temporarily unavailable."})
 
     def status(self) -> dict[str, Any]:
         sample = self.sentinel.snapshot()
@@ -117,6 +127,8 @@ class DesktopRuntime:
             item_id = self.memory.add_memory(kind="user_fact",title=title or content[:80],content=content,tags=["desktop"])
             emit("memory.saved", {"id":item_id})
         elif command == "memory.delete":
+            if data.get("confirm") is not True:
+                raise PermissionError("Memory deletion requires explicit confirmation.")
             item_id = int(data.get("id",0))
             if item_id<=0: raise ValueError("Invalid memory ID.")
             emit("memory.deleted", {"id":item_id,"deleted":self.memory.delete_memory(item_id)})
@@ -166,6 +178,7 @@ class DesktopRuntime:
     def close(self) -> None:
         if self._closed: return
         self._closed=True
+        self._status_stop.set()
         try:
             self.tools.shutdown(); self.assistant.shutdown(); self.scheduler.stop(); self.sentinel.stop()
         finally: emit("shutdown", {"state":"stopped"})
