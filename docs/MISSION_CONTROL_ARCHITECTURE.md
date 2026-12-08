@@ -101,7 +101,7 @@ The renderer is not a security boundary. Approval is enforced in the Python serv
 
 The Electron process starts the engine in Mission Control API mode with:
 - Host: 127.0.0.1
-- Port: 8765
+- Port: ephemeral per launch, reserved on loopback by Electron
 - Per-launch random ULTRON_MISSION_TOKEN
 - HTTP authentication header: X-ULTRON-Token
 - WebSocket event endpoint: /ws/events
