@@ -16,7 +16,7 @@ class FakeTool:
 
 class FakeTools:
     def __init__(self):
-        self.items = {name: FakeTool(name) for name in ("open_app", "inspect_screen", "read_clipboard")}
+        self.items = {name: FakeTool(name) for name in ("open_app", "inspect_screen", "read_clipboard", "start_mission")}
         self.calls = []
     def names(self):
         return list(self.items)
