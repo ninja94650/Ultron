@@ -23,12 +23,10 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
       - name: Install Python engine dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
+          python -m pip install -r requirements.txt -r requirements-voice.txt -r requirements-live.txt pyinstaller
       - name: Build bundled ULTRON engine
         shell: pwsh
         run: ./desktop/scripts/build-engine.ps1
