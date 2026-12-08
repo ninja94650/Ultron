@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, Tray } = require('electron');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -14,6 +14,8 @@ let mainWindow = null;
 let engineProc = null;
 let engineState = 'starting';
 let updater = null;
+let tray = null;
+let isQuitting = false;
 
 function resolveEngine() {
   if (app.isPackaged) {
@@ -87,6 +89,47 @@ function stopEngine() {
   }
 }
 
+
+async function sendGlobalStop() {
+  try {
+    const response = await fetch(`http://${API_HOST}:${API_PORT}/api/stop`, {
+      method: 'POST',
+      headers: { 'X-ULTRON-Token': API_TOKEN },
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function createTray() {
+  try {
+    const icon = await app.getFileIcon(process.execPath, { size: 'small' });
+    tray = new Tray(icon);
+    tray.setToolTip('ULTRON — Mission Control');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Show Mission Control', click: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      }},
+      { type: 'separator' },
+      { label: 'GLOBAL STOP — cancel active work', click: () => { void sendGlobalStop(); }},
+      { type: 'separator' },
+      { label: 'Quit ULTRON', click: () => { isQuitting = true; app.quit(); }},
+    ]));
+    tray.on('double-click', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    });
+  } catch {
+    tray = null;
+  }
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1600,
@@ -105,10 +148,17 @@ function createWindow() {
   });
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
+  mainWindow.on('close', (event) => {
+    if (!isQuitting) {
+      event.preventDefault();
+      mainWindow.hide();
+    }
+  });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   createWindow();
+  await createTray();
   startEngine();
   updater = createUpdater({ app, autoUpdater, dialog, getWindow: () => mainWindow });
   void updater.initialize();
@@ -132,7 +182,8 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  isQuitting = true;
   if (updater) updater.dispose();
   stopEngine();
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => {});
