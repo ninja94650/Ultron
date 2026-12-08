@@ -44,7 +44,12 @@ function startEngine() {
       cwd: resolved.cwd,
       stdio: 'ignore',
       windowsHide: true,
-      env: { ...process.env, ULTRON_MAX_SPEND: '0' },
+      env: {
+        ...process.env,
+        ASSISTANT_PROVIDER: 'cloud',
+        ULTRON_ALLOW_PROVIDER_FAILOVER: 'false',
+        ULTRON_REMOTE_ENABLED: process.env.ULTRON_REMOTE_ENABLED || 'false',
+      },
     });
     engineProc.once('spawn', () => publishEngine('running'));
     engineProc.once('error', (error) => {
