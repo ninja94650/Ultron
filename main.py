@@ -60,7 +60,6 @@ def run_diagnostics() -> int:
     optional = {
         "sounddevice": "microphone + audio playback",
         "whisper": "voice-to-text (openai-whisper)",
-        "ollama": "local LLM / embeddings / vision client",
         "openai": "cloud LLM / TTS / vision client (optional)",
         "mss": "screen capture",
         "PIL": "image handling",
@@ -69,6 +68,8 @@ def run_diagnostics() -> int:
         "psutil": "sentinel (system monitoring)",
         "pyttsx3": "offline speech fallback",
         "langgraph": "agent pipeline",
+        "fastapi": "Mission Control local API",
+        "uvicorn": "Mission Control local API server",
         "numpy": "audio + embeddings",
     }
     missing_critical = []
@@ -125,7 +126,16 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--no-greeting", action="store_true", help="skip the spoken startup greeting")
     parser.add_argument("--remote", action="store_true", help="enable encrypted Remote PWA server for phone access")
     parser.add_argument("--show-hud", action="store_true", help="open the Assistant HUD window on startup")
+    parser.add_argument("--mission-control-api", action="store_true", help="run the authenticated loopback Mission Control API")
+    parser.add_argument("--api-host", default="127.0.0.1", help="Mission Control API bind address (loopback only)")
+    parser.add_argument("--api-port", type=int, default=8765, help="Mission Control API port")
     args = parser.parse_args(argv)
+
+    if args.mission_control_api:
+        from mission_control_api import run_mission_control_api
+
+        run_mission_control_api(host=args.api_host, port=args.api_port)
+        return
 
     if args.diagnostics:
         sys.exit(run_diagnostics())
