@@ -24,6 +24,6 @@ A private Electron shell around the existing Python ULTRON engine. This is a loc
 Set provider credentials using the existing OS secret-store setup. Never paste keys into the UI or commit .env.
 
 ## Implemented in this development shell
-Secure local process boundary, existing assistant/tool loop, chat, mission pipeline, telemetry, memory listing, explicit one-shot screen-analysis consent and push-to-talk local Whisper transcription.
+Secure local process boundary, existing assistant/tool loop, chat, mission pipeline, telemetry, memory controls, explicit one-shot screen-analysis consent, local Whisper push-to-talk with spoken local TTS replies, and opt-in Gemini Live full-duplex conversation.
 
 The existing Python/Tk UI remains available as a fallback. This is not yet a signed/self-contained installer: electron-builder packages the Electron renderer, but a production installer still needs a bundled Python runtime and verified dependency payload. Do not distribute this development build as a finished product.
