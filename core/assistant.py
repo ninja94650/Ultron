@@ -26,6 +26,8 @@ from datetime import datetime
 from typing import Any, Callable
 
 from core.chat_llm import ChatLLM, LLMUnavailable
+from core.config import data_path
+from core.mission_control import ActionContext, ApprovalManager, AuditLog, PermissionMode, PolicyEngine, RiskTier, ToolRegistry as MissionToolRegistry, ToolSpec
 from core.intents import Intent, is_affirmative, is_negative, route_intent
 from core.persona import (
     acknowledgement,
@@ -101,6 +103,8 @@ class UltronAssistant:
         on_reply: Callable[[AssistantReply, str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
         speak_text_replies: bool = True,
+        permission_mode: Callable[[], PermissionMode] | None = None,
+        external_data_consent: Callable[[str], bool] | None = None,
     ) -> None:
         self.memory = memory
         self.tools = tools
@@ -112,6 +116,19 @@ class UltronAssistant:
         self.on_reply = on_reply
         self.on_event = on_event
         self.speak_text_replies = speak_text_replies
+        self.permission_mode = permission_mode or (lambda: PermissionMode.SAFE)
+        self.external_data_consent = external_data_consent or (lambda _tool: False)
+        self.mission_audit = AuditLog(data_path('mission-control.sqlite3'))
+        self.mission_approvals = ApprovalManager(self.mission_audit)
+        tier_map = {'open_app': RiskTier.REVERSIBLE, 'open_url': RiskTier.REVERSIBLE, 'forget': RiskTier.SENSITIVE, 'start_mission': RiskTier.SENSITIVE}
+        specs = []
+        for tool_name in tools.names():
+            tool = tools.get(tool_name)
+            tier = tier_map.get(tool_name, RiskTier.READ_ONLY)
+            specs.append(ToolSpec(name=tool_name, tier=tier, description=tool.description,
+                external_transmission=tool_name in {'inspect_screen', 'read_clipboard'}, reversible=tier == RiskTier.REVERSIBLE))
+        specs.append(ToolSpec('memory.delete', RiskTier.SENSITIVE, 'Delete saved user memories'))
+        self.mission_policy = PolicyEngine(MissionToolRegistry(tuple(specs)))
 
         self._lock = threading.RLock()
         self._pending: dict[str, Any] | None = None
