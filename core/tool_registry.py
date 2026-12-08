@@ -1,6 +1,7 @@
 """Side-effect-free registry for ULTRON connector manifests."""
 from __future__ import annotations
-import json, re
+import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
