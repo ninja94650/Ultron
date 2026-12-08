@@ -160,7 +160,8 @@ class MissionGraphTests(unittest.TestCase):
                     {"value": "must-not-run"},
                     OperationMode.SAFE,
                 )
-                self.assertEqual(runtime.stop_all(), 1)
+                stop_result = runtime.stop_all()
+                self.assertEqual(stop_result["pending_approvals_cancelled"], 1)
                 self.assertEqual(runtime.list_pending_approvals(), [])
                 with self.assertRaises(KeyError):
                     runtime.resume_action("action-stop", approved=True)
