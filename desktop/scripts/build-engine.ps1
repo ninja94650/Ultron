@@ -23,7 +23,7 @@ $pyinstallerArgs = @(
   '--collect-submodules', 'langchain',
   '--collect-submodules', 'langchain_core',
   '--collect-submodules', 'langgraph.checkpoint.sqlite',
-  '--collect-submodules', 'mission_control_api',
+  '--hidden-import', 'mission_control_api',
   '--collect-all', 'fastapi',
   '--collect-all', 'starlette',
   '--collect-all', 'uvicorn',
