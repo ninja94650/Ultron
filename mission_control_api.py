@@ -14,7 +14,7 @@ from collections import deque
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from core.audit_log import AuditLog
@@ -103,6 +103,13 @@ def create_app(token: str | None = None) -> FastAPI:
     events = EventHub()
     consent_grants: dict[str, tuple[str, float]] = {}
     app.state.mode = OperationMode.SAFE
+    for saved_event in audit.list_events(limit=500):
+        if saved_event["event_type"] == "mode_changed":
+            try:
+                app.state.mode = OperationMode(saved_event["payload"]["mode"])
+            except (KeyError, ValueError):
+                pass
+            break
     app.state.runtime = runtime
     app.state.registry = registry
     app.state.audit = audit
@@ -137,7 +144,7 @@ def create_app(token: str | None = None) -> FastAPI:
         return {"status": "ok", "service": "ultron-mission-control"}
 
     @app.get("/api/state")
-    async def get_state(_: None = __import__("fastapi").Depends(authenticate)) -> dict[str, Any]:
+    async def get_state(_: None = Depends(authenticate)) -> dict[str, Any]:
         return {
             "mode": app.state.mode.value,
             "spend_limit_usd": "0",
