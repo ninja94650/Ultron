@@ -1,0 +1,285 @@
+"""Loopback-only Mission Control API for Electron and the local ULTRON engine."""
+
+from __future__ import annotations
+
+import asyncio
+import hmac
+import os
+import platform
+import secrets
+import sys
+import time
+import uuid
+from collections import deque
+from datetime import datetime, timezone
+from typing import Any
+
+from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
+
+from core.audit_log import AuditLog
+from core.guardian import GuardianPolicy, OperationMode, RiskTier, ToolPolicy
+from core.mission_graph import MissionGraphRuntime
+from core.tool_registry import ExecutionContext, ToolRegistry
+
+
+class ModeRequest(BaseModel):
+    mode: OperationMode
+
+
+class ActionRequest(BaseModel):
+    tool_id: str = Field(min_length=1, max_length=128)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    capability: str | None = Field(default=None, max_length=32)
+    consent_id: str | None = Field(default=None, max_length=128)
+
+
+class ApprovalRequest(BaseModel):
+    approved: bool
+    confirmation: str | None = Field(default=None, max_length=128)
+
+
+class ConsentRequest(BaseModel):
+    capability: str = Field(min_length=1, max_length=32)
+    purpose: str = Field(min_length=3, max_length=240)
+
+
+class EventHub:
+    def __init__(self) -> None:
+        self._subscribers: set[asyncio.Queue] = set()
+        self._lock = asyncio.Lock()
+        self._recent: deque[dict[str, Any]] = deque(maxlen=100)
+
+    async def publish(self, event_type: str, payload: dict[str, Any]) -> None:
+        event = {
+            "type": event_type,
+            "occurred_at": datetime.now(timezone.utc).isoformat(),
+            "payload": payload,
+        }
+        self._recent.append(event)
+        async with self._lock:
+            subscribers = list(self._subscribers)
+        for queue in subscribers:
+            try:
+                queue.put_nowait(event)
+            except asyncio.QueueFull:
+                # Drop oldest queued telemetry, never mutate action/audit state.
+                try:
+                    queue.get_nowait()
+                    queue.put_nowait(event)
+                except (asyncio.QueueEmpty, asyncio.QueueFull):
+                    pass
+
+    async def subscribe(self) -> asyncio.Queue:
+        queue: asyncio.Queue = asyncio.Queue(maxsize=100)
+        async with self._lock:
+            self._subscribers.add(queue)
+        return queue
+
+    async def unsubscribe(self, queue: asyncio.Queue) -> None:
+        async with self._lock:
+            self._subscribers.discard(queue)
+
+    def recent(self) -> list[dict[str, Any]]:
+        return list(self._recent)
+
+
+def create_app(token: str | None = None) -> FastAPI:
+    session_token = token or os.getenv("ULTRON_MISSION_TOKEN", "")
+    if len(session_token) < 32:
+        raise RuntimeError("ULTRON_MISSION_TOKEN must be a random token of at least 32 characters.")
+
+    app = FastAPI(
+        title="ULTRON Mission Control",
+        version="0.1.0",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    audit = AuditLog()
+    registry = ToolRegistry()
+    guardian = GuardianPolicy()
+    runtime = MissionGraphRuntime(registry=registry, guardian=guardian, audit=audit)
+    events = EventHub()
+    consent_grants: dict[str, tuple[str, float]] = {}
+    app.state.mode = OperationMode.SAFE
+    app.state.runtime = runtime
+    app.state.registry = registry
+    app.state.audit = audit
+    app.state.events = events
+
+    def system_status(_args: dict[str, Any], context: ExecutionContext) -> dict[str, Any]:
+        context.checkpoint()
+        return {
+            "service": "ULTRON Mission Control",
+            "engine": "running",
+            "python": platform.python_version(),
+            "platform": sys.platform,
+            "spend_limit_usd": "0",
+            "mode": app.state.mode.value,
+        }
+
+    registry.register(
+        ToolPolicy(
+            tool_id="system.status",
+            description="Read basic local ULTRON engine status.",
+            risk_tier=RiskTier.READ_ONLY,
+        ),
+        system_status,
+    )
+
+    def authenticate(x_ultron_token: str = Header(default="", alias="X-ULTRON-Token")) -> None:
+        if not hmac.compare_digest(x_ultron_token, session_token):
+            raise HTTPException(status_code=401, detail="Unauthorized Mission Control session.")
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok", "service": "ultron-mission-control"}
+
+    @app.get("/api/state")
+    async def get_state(_: None = __import__("fastapi").Depends(authenticate)) -> dict[str, Any]:
+        return {
+            "mode": app.state.mode.value,
+            "spend_limit_usd": "0",
+            "engine": "running",
+            "pending_approvals": runtime.list_pending_approvals(),
+            "recent_events": events.recent()[-20:],
+        }
+
+    @app.put("/api/mode")
+    async def set_mode(body: ModeRequest, _: None = __import__("fastapi").Depends(authenticate)) -> dict[str, str]:
+        app.state.mode = body.mode
+        audit.append("mode_changed", {"mode": body.mode.value}, actor="user")
+        await events.publish("mode_changed", {"mode": body.mode.value})
+        return {"mode": body.mode.value}
+
+    @app.get("/api/tools")
+    async def list_tools(_: None = __import__("fastapi").Depends(authenticate)) -> list[dict[str, Any]]:
+        return [
+            {
+                "tool_id": item.tool_id,
+                "description": item.description,
+                "risk_tier": int(item.risk_tier),
+                "reversible": item.reversible,
+                "external_transmission": item.external_transmission,
+            }
+            for item in registry.list_policies()
+        ]
+
+    @app.post("/api/consent")
+    async def grant_consent(
+        body: ConsentRequest,
+        _: None = __import__("fastapi").Depends(authenticate),
+    ) -> dict[str, Any]:
+        if body.capability not in GuardianPolicy.SENSITIVE_CONSENT_CAPABILITIES:
+            raise HTTPException(status_code=400, detail="Unknown consent capability.")
+        grant_id = secrets.token_urlsafe(32)
+        consent_grants[grant_id] = (body.capability, time.monotonic() + 60)
+        audit.append(
+            "explicit_consent_granted",
+            {"capability": body.capability, "purpose": body.purpose, "expires_in_seconds": 60},
+            actor="user",
+        )
+        await events.publish("consent_granted", {"capability": body.capability, "expires_in_seconds": 60})
+        return {"consent_id": grant_id, "expires_in_seconds": 60, "single_use": True}
+
+    @app.post("/api/actions")
+    async def create_action(
+        body: ActionRequest,
+        _: None = __import__("fastapi").Depends(authenticate),
+    ) -> dict[str, Any]:
+        consent_granted = False
+        if body.capability:
+            grant = consent_grants.pop(body.consent_id or "", None)
+            if grant and grant[0] == body.capability and grant[1] >= time.monotonic():
+                consent_granted = True
+        action_id = str(uuid.uuid4())
+        try:
+            result = await asyncio.to_thread(
+                runtime.start_action,
+                action_id,
+                body.tool_id,
+                body.arguments,
+                app.state.mode,
+                consent_granted=consent_granted,
+                capability=body.capability,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if result.get("status") == "awaiting_approval":
+            await events.publish("approval_requested", result.get("interrupt", {}))
+        else:
+            await events.publish("action_result", {"action_id": action_id, **result})
+        return {"action_id": action_id, **result}
+
+    @app.get("/api/approvals")
+    async def list_approvals(_: None = __import__("fastapi").Depends(authenticate)) -> list[dict[str, Any]]:
+        return runtime.list_pending_approvals()
+
+    @app.post("/api/approvals/{action_id}")
+    async def decide_approval(
+        action_id: str,
+        body: ApprovalRequest,
+        _: None = __import__("fastapi").Depends(authenticate),
+    ) -> dict[str, Any]:
+        try:
+            result = await asyncio.to_thread(
+                runtime.resume_action,
+                action_id,
+                approved=body.approved,
+                confirmation=body.confirmation,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Approval request not found.") from exc
+        await events.publish("approval_decided", {"action_id": action_id, **result})
+        return {"action_id": action_id, **result}
+
+    @app.post("/api/stop")
+    async def global_stop(_: None = __import__("fastapi").Depends(authenticate)) -> dict[str, Any]:
+        cancelled = await asyncio.to_thread(runtime.stop_all)
+        audit.append("global_stop_requested", {"pending_approvals_cancelled": cancelled}, actor="user")
+        await events.publish("global_stop", {"pending_approvals_cancelled": cancelled})
+        return {"stopped": True, "pending_approvals_cancelled": cancelled}
+
+    @app.get("/api/audit")
+    async def get_audit(
+        limit: int = 100,
+        _: None = __import__("fastapi").Depends(authenticate),
+    ) -> dict[str, Any]:
+        return {"events": audit.list_events(limit=limit), "chain_valid": audit.verify_chain()}
+
+    @app.websocket("/ws/events")
+    async def websocket_events(websocket: WebSocket) -> None:
+        supplied = websocket.query_params.get("token", "")
+        if not hmac.compare_digest(supplied, session_token):
+            await websocket.close(code=4401)
+            return
+        await websocket.accept()
+        queue = await events.subscribe()
+        try:
+            for event in events.recent()[-20:]:
+                await websocket.send_json(event)
+            while True:
+                event = await queue.get()
+                await websocket.send_json(event)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            await events.unsubscribe(queue)
+
+    @app.on_event("shutdown")
+    async def shutdown_runtime() -> None:
+        await asyncio.to_thread(runtime.close)
+
+    return app
+
+
+def run_mission_control_api(host: str = "127.0.0.1", port: int = 8765) -> None:
+    import uvicorn
+
+    if host not in {"127.0.0.1", "localhost", "::1"}:
+        raise ValueError("Mission Control API may only bind to loopback.")
+    if not 1024 <= int(port) <= 65535:
+        raise ValueError("Mission Control API port is outside the allowed range.")
+    app = create_app()
+    uvicorn.run(app, host=host, port=int(port), log_level="warning", access_log=False)
