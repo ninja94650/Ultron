@@ -179,8 +179,10 @@ class LLMGateway:
         routes = [candidates[name] for name in self.provider_order if name in candidates and candidates[name] is not None]
         if self.provider_pref not in ("auto", "cloud", ""):
             return []
-        eligible_routes = self._not_cooled(routes)
-        return eligible_routes if self.allow_provider_failover else eligible_routes[:1]
+        if not self.allow_provider_failover:
+            # A cooled primary means stop; do not silently rotate to another account/provider.
+            return self._not_cooled(routes[:1])
+        return self._not_cooled(routes)
     def _task_model(self, prefix: str, task: str, needs_vision: bool) -> str:
         lower = task.lower()
         suffixes: list[str] = []
