@@ -428,31 +428,46 @@ class UltronAssistant:
             return AssistantReply(f"What would you like me to build, {h}?", intent="mission", expects_reply=True)
         return self._call_tool_gated("start_mission", {"request": request, "url": url}, source, tainted=False)
 
-    def _tool_needs_confirmation(self, name: str, source: str, tainted: bool) -> bool:
-        tool = self.tools.get(name)
-        # Confirmation is tied to this exact action. A request's input channel, trusted
-        # context, or sticky auto-run preference must never authorize a risky side effect.
-        return bool(tool is not None and tool.risky)
+    def _tool_needs_confirmation(self, name: str, source: str, tainted: bool, args: dict[str, Any] | None = None) -> bool:
+        decision = self.mission_policy.evaluate(
+            ActionContext(name, args or {}, external_data_consent=bool(self.external_data_consent(name))),
+            self.permission_mode(),
+        )
+        return decision.requires_approval
 
     def _call_tool_gated(self, name: str, args: dict[str, Any], source: str, tainted: bool) -> AssistantReply:
         h = honorific()
-        if self._tool_needs_confirmation(name, source, tainted):
-            self._set_pending("tool", name=name, args=args)
-            if name == "start_mission":
+        consent = bool(self.external_data_consent(name))
+        decision = self.mission_policy.evaluate(ActionContext(name, args, external_data_consent=consent), self.permission_mode())
+        if decision.reason.startswith('Explicit consent required'):
+            self.mission_audit.record('external_transmission_blocked', details={'tool': name})
+            return AssistantReply(
+                f'I blocked {name}: this action may transmit private data outside your device. Explicit cloud-data consent is not enabled.',
+                intent=name, handled_by='security',
+            )
+        if not decision.allowed and not decision.requires_approval:
+            self.mission_audit.record('tool_blocked', details={'tool': name, 'reason': decision.reason})
+            return AssistantReply(f'Blocked by Mission Control: {decision.reason}.', intent=name, handled_by='security')
+        if decision.requires_approval:
+            action_id = f'tool-{time.time_ns()}'
+            request = self.mission_approvals.request(action_id, name, args, decision.tier or RiskTier.SENSITIVE)
+            self._set_pending('tool', name=name, args=args, approval_request_id=request.request_id,
+                              tier=int(decision.tier or RiskTier.SENSITIVE), action_id=action_id,
+                              confirmation_phrase=request.confirmation_phrase)
+            if name == 'start_mission':
                 what = f"launch a mission: {str(args.get('request', ''))[:110]}"
             else:
-                what = f"run {name} with {json.dumps(args)[:110]}"
+                what = f'run {name} with {json.dumps(args, ensure_ascii=False)[:110]}'
             return AssistantReply(
-                f"I'm about to {what}. Shall I proceed, {h}?",
-                intent=name,
-                expects_reply=True,
-                approval_action=f"{name}({json.dumps(args, ensure_ascii=False)})",
+                f"I'm about to {what}. {decision.reason}. Shall I proceed, {h}?",
+                intent=name, expects_reply=True,
+                approval_action=f'{name}({json.dumps(args, ensure_ascii=False)})',
             )
         result = self.tools.call(name, args)
-        if name == "start_mission":
-            result = f"{acknowledgement()} {result}"
+        self.mission_audit.record('tool_completed', details={'tool': name, 'tier': int(decision.tier or RiskTier.READ_ONLY)})
+        if name == 'start_mission':
+            result = f'{acknowledgement()} {result}'
         return AssistantReply(result, spoken=speech_summary(result, 2, 260), intent=name)
-
     # ------------------------------------------------------------------ LLM --
     def _fallback(self) -> AssistantReply:
         h = honorific()
