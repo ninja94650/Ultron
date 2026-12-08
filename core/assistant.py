@@ -134,6 +134,8 @@ class UltronAssistant:
                 external_transmission=tool_name in {'inspect_screen', 'read_clipboard'},
                 reversible=tier == RiskTier.REVERSIBLE, enabled=tool_name != 'start_mission'))
         specs.append(ToolSpec('memory.delete', RiskTier.SENSITIVE, 'Delete saved user memories'))
+        specs.append(ToolSpec('memory.clear_conversation', RiskTier.SENSITIVE, 'Clear conversation history'))
+        specs.append(ToolSpec('sentinel.toggle', RiskTier.CRITICAL, 'Change background system monitoring state'))
         self.mission_policy = PolicyEngine(MissionToolRegistry(tuple(specs)))
 
         self._lock = threading.RLock()
@@ -253,7 +255,7 @@ class UltronAssistant:
                 if not request_id or not self.mission_approvals.approve(request_id, args, text.strip() if pending.get("tier") == int(RiskTier.CRITICAL) else "") or not self.mission_approvals.consume(request_id, tool_name, args):
                     return AssistantReply(f"Approval expired or did not match the requested action, {h}. Please request it again.", handled_by="pending")
                 if kind == "tool":
-                    result = self.tools.call(pending["name"], pending["args"])
+                    result = self._execute_tool_action(pending["name"], pending["args"])
                     self.mission_audit.record("tool_completed", pending.get("action_id", ""), details={"tool": pending["name"]})
                     return AssistantReply(result, intent=pending["name"], handled_by="pending")
                 n = sum(1 for mid in pending["ids"] if self.memory.delete_memory(int(mid)))
@@ -324,18 +326,12 @@ class UltronAssistant:
         return AssistantReply(text, spoken=speech_clean(text)[:700], intent="briefing")
 
     def _do_sentinel(self, intent: Intent, source: str) -> AssistantReply:
-        h = honorific()
         if self.sentinel is None:
-            return AssistantReply(f"The sentinel is not running, {h}.", intent="sentinel")
-        enabled = bool(intent.args.get("enabled"))
-        self.sentinel.set_enabled(enabled)
-        return AssistantReply(
-            f"Sentinel monitoring {'resumed' if enabled else 'paused'}, {h}.", intent="sentinel"
-        )
+            return AssistantReply(f"The sentinel is not running, {honorific()}.", intent="sentinel")
+        return self._call_tool_gated("sentinel.toggle", {"enabled": bool(intent.args.get("enabled"))}, source, False)
 
     def _do_reset_conversation(self, intent: Intent, source: str) -> AssistantReply:
-        self.memory.clear_conversation()
-        return AssistantReply(f"Conversation cleared, {honorific()}. Long-term memories are untouched.", intent="reset", silent=False)
+        return self._call_tool_gated("memory.clear_conversation", {}, source, False)
 
     def _do_screen(self, intent: Intent, source: str) -> AssistantReply:
         h = honorific()
@@ -464,6 +460,18 @@ class UltronAssistant:
             return AssistantReply(f"What would you like me to build, {h}?", intent="mission", expects_reply=True)
         return self._call_tool_gated("start_mission", {"request": request, "url": url}, source, tainted=False)
 
+    def _execute_tool_action(self, name: str, args: dict[str, Any]) -> str:
+        if name == "memory.clear_conversation":
+            self.memory.clear_conversation()
+            return f"Conversation cleared, {honorific()}. Long-term memories are untouched."
+        if name == "sentinel.toggle":
+            if self.sentinel is None:
+                return f"The sentinel is not running, {honorific()}."
+            enabled = bool(args.get("enabled"))
+            self.sentinel.set_enabled(enabled)
+            return f"Sentinel monitoring {'resumed' if enabled else 'paused'}, {honorific()}."
+        return self.tools.call(name, args)
+
     def _tool_needs_confirmation(self, name: str, source: str, tainted: bool, args: dict[str, Any] | None = None) -> bool:
         decision = self.mission_policy.evaluate(
             ActionContext(name, args or {}, external_data_consent=bool(self.external_data_consent(name))),
@@ -495,7 +503,8 @@ class UltronAssistant:
             else:
                 what = f'run {name} with {json.dumps(args, ensure_ascii=False)[:110]}'
             return AssistantReply(
-                f"I'm about to {what}. {decision.reason}. Shall I proceed, {h}?",
+                f"I'm about to {what}. {decision.reason}. " +
+                (f"Type exactly: {request.confirmation_phrase}" if decision.requires_typed_confirmation else f"Shall I proceed, {h}?"),
                 intent=name, expects_reply=True,
                 approval_action=f'{name}({json.dumps(args, ensure_ascii=False)})',
             )
