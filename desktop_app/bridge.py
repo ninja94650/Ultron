@@ -10,6 +10,15 @@ if str(ROOT) not in sys.path:
 OUTPUT_LOCK = threading.Lock()
 MAX_LINE = 64 * 1024
 
+
+def parse_request(raw: str) -> dict[str, Any]:
+    if len(raw.encode("utf-8", errors="ignore")) > MAX_LINE:
+        raise ValueError("Request exceeds the allowed size.")
+    message = json.loads(raw)
+    if not isinstance(message, dict):
+        raise ValueError("Request must be a JSON object.")
+    return message
+
 def emit(kind: str, payload: dict[str, Any] | None = None) -> None:
     with OUTPUT_LOCK:
         sys.stdout.write(json.dumps({"type": kind, "payload": payload or {}}, ensure_ascii=False) + "\n")
@@ -166,12 +175,8 @@ def main() -> None:
     try:
         runtime = DesktopRuntime()
         for raw in sys.stdin:
-            if len(raw.encode("utf-8",errors="ignore"))>MAX_LINE:
-                emit("error", {"message":"Request exceeds the allowed size."}); continue
             try:
-                msg=json.loads(raw)
-                if not isinstance(msg,dict): raise ValueError("Request must be an object.")
-                runtime.handle(msg)
+                runtime.handle(parse_request(raw))
             except Exception as exc:
                 emit("error", {"message":str(exc)[:500],"kind":type(exc).__name__})
     except Exception as exc:
