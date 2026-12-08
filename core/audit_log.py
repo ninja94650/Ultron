@@ -83,7 +83,7 @@ class AuditLog:
         }
 
     def list_events(self, *, limit: int = 100, action_id: str | None = None) -> list[dict[str, Any]]:
-        limit = max(1, min(int(limit), 500))
+        limit = max(1, min(int(limit), 5000))
         with self._connect() as conn:
             if action_id:
                 rows = conn.execute(
