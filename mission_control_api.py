@@ -14,7 +14,8 @@ from collections import deque
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from core.audit_log import AuditLog
@@ -96,6 +97,13 @@ def create_app(token: str | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url=None,
     )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["null"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+        allow_headers=["Content-Type", "X-ULTRON-Token"],
+    )
     audit = AuditLog()
     registry = ToolRegistry()
     guardian = GuardianPolicy()
@@ -135,7 +143,13 @@ def create_app(token: str | None = None) -> FastAPI:
         system_status,
     )
 
-    def authenticate(x_ultron_token: str = Header(default="", alias="X-ULTRON-Token")) -> None:
+    def authenticate(
+        request: Request,
+        x_ultron_token: str = Header(default="", alias="X-ULTRON-Token"),
+    ) -> None:
+        origin = request.headers.get("origin")
+        if origin and origin not in {"null", "file://"}:
+            raise HTTPException(status_code=403, detail="Mission Control only accepts its local Electron origin.")
         if not hmac.compare_digest(x_ultron_token, session_token):
             raise HTTPException(status_code=401, detail="Unauthorized Mission Control session.")
 
@@ -258,7 +272,8 @@ def create_app(token: str | None = None) -> FastAPI:
     @app.websocket("/ws/events")
     async def websocket_events(websocket: WebSocket) -> None:
         supplied = websocket.query_params.get("token", "")
-        if not hmac.compare_digest(supplied, session_token):
+        origin = websocket.headers.get("origin")
+        if (origin and origin not in {"null", "file://"}) or not hmac.compare_digest(supplied, session_token):
             await websocket.close(code=4401)
             return
         await websocket.accept()
