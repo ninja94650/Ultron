@@ -54,14 +54,14 @@ class UltronDesktopUI:
         on_delete_memory: Callable[[int], bool] | None = None,
         on_export_memories: Callable[[MemoryFilterKind], str] | None = None,
         on_import_memories: Callable[[str], dict[str, Any]] | None = None,
-        on_inspect_screen: Callable[[str], str] | None = None,
+        on_inspect_screen: Callable[[str, bool], str] | None = None,
         on_silence_voice: Callable[[], None] | None = None,
         on_hud_message: Callable[[str], None] | None = None,
         on_listen_now: Callable[[], None] | None = None,
         on_briefing: Callable[[], None] | None = None,
         on_toggle_sentinel: Callable[[bool], None] | None = None,
         on_toggle_mute_mic: Callable[[bool], None] | None = None,
-        on_toggle_live_voice: Callable[[], None] | None = None,
+        on_toggle_live_voice: Callable[[bool], None] | None = None,
         is_live_voice_active: Callable[[], bool] | None = None,
         get_telemetry: Callable[[], dict[str, Any]] | None = None,
         on_emergency_stop: Callable[[], None] | None = None,
@@ -151,7 +151,7 @@ class UltronDesktopUI:
         if self.on_toggle_live_voice is None:
             return
         if self.is_live_voice_active():
-            self.on_toggle_live_voice()
+            self.on_toggle_live_voice(False)
             return
         approved = messagebox.askyesno(
             "Start Gemini Live?",
@@ -161,7 +161,7 @@ class UltronDesktopUI:
             parent=self._hud._win if self._hud is not None else self._root,
         )
         if approved:
-            self.on_toggle_live_voice()
+            self.on_toggle_live_voice(True)
 
     def notify(self, title: str, message: str) -> None:
         if self._tray is not None:
@@ -1174,13 +1174,22 @@ class UltronDesktopUI:
         def _handle_inspect_screen() -> None:
             if self.on_inspect_screen is None:
                 return
+            approved = messagebox.askyesno(
+                "Share screen for analysis?",
+                "ULTRON will capture the selected screen and send its pixels to an eligible free-tier cloud vision model. "
+                "Visible personal information, messages or credentials may be included. Continue?",
+                parent=root,
+            )
+            if not approved:
+                self.set_status("Screen analysis cancelled; no screenshot was captured or sent.")
+                return
             question = req_entry.get().strip() or "Inspect what is currently visible on my screen."
             output_box.delete("1.0", tk.END)
-            output_box.insert(tk.END, "Capturing monitor and analyzing screen with Ultron Vision...\n")
+            output_box.insert(tk.END, "Capturing screen after your consent and checking free-only cloud vision...\n")
 
             def _worker() -> None:
                 try:
-                    analysis = self.on_inspect_screen(question)  # type: ignore[misc]
+                    analysis = self.on_inspect_screen(question, True)  # type: ignore[misc]
                 except Exception as exc:
                     analysis = f"Screen inspection failed: {exc}"
                 self._ui_call(lambda: (output_box.delete("1.0", tk.END), output_box.insert(tk.END, analysis)))
