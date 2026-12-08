@@ -213,6 +213,8 @@ def create_app(token: str | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Consent target tool is not registered.") from exc
         if not (registered.policy.external_transmission or registered.policy.requires_explicit_consent):
             raise HTTPException(status_code=400, detail="This tool does not declare an external-data consent requirement.")
+        if body.capability not in registered.policy.required_capabilities:
+            raise HTTPException(status_code=400, detail="This tool has not declared the requested consent capability.")
         grant_id = secrets.token_urlsafe(32)
         consent_grants[grant_id] = (
             body.capability,
