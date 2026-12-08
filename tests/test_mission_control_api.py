@@ -7,6 +7,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from core.guardian import RiskTier, ToolPolicy
+from core.tool_registry import ExecutionContext
 from mission_control_api import create_app
 
 
@@ -23,6 +25,20 @@ class MissionControlApiTests(unittest.TestCase):
             clear=False,
         ):
             app = create_app(token)
+
+            def screen_handler(arguments: dict, context: ExecutionContext) -> dict:
+                context.checkpoint()
+                return {"sent": True, "monitor": arguments.get("monitor")}
+
+            app.state.registry.register(
+                ToolPolicy(
+                    tool_id="vision.analyze",
+                    description="Analyze the selected screen",
+                    risk_tier=RiskTier.READ_ONLY,
+                    external_transmission=True,
+                ),
+                screen_handler,
+            )
             with TestClient(app) as client:
                 self.assertEqual(client.get("/health").status_code, 200)
                 self.assertEqual(client.get("/api/state").status_code, 401)
@@ -53,6 +69,42 @@ class MissionControlApiTests(unittest.TestCase):
                 self.assertEqual(action.status_code, 200)
                 self.assertEqual(action.json()["status"], "completed")
                 self.assertEqual(action.json()["result"]["spend_limit_usd"], "0")
+
+                consent = client.post(
+                    "/api/consent",
+                    headers={"X-ULTRON-Token": token},
+                    json={
+                        "capability": "screen",
+                        "tool_id": "vision.analyze",
+                        "arguments": {"monitor": 1},
+                        "purpose": "Analyze the selected screen",
+                    },
+                )
+                self.assertEqual(consent.status_code, 200)
+                consent_id = consent.json()["consent_id"]
+                screen_action = client.post(
+                    "/api/actions",
+                    headers={"X-ULTRON-Token": token},
+                    json={
+                        "tool_id": "vision.analyze",
+                        "arguments": {"monitor": 1},
+                        "capability": "screen",
+                        "consent_id": consent_id,
+                    },
+                )
+                self.assertEqual(screen_action.json()["status"], "completed")
+                self.assertEqual(screen_action.json()["result"]["monitor"], 1)
+                replay = client.post(
+                    "/api/actions",
+                    headers={"X-ULTRON-Token": token},
+                    json={
+                        "tool_id": "vision.analyze",
+                        "arguments": {"monitor": 1},
+                        "capability": "screen",
+                        "consent_id": consent_id,
+                    },
+                )
+                self.assertEqual(replay.json()["status"], "blocked")
 
                 audit = client.get("/api/audit", headers={"X-ULTRON-Token": token})
                 self.assertEqual(audit.status_code, 200)
