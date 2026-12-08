@@ -215,6 +215,8 @@ class UltronAssistant:
         pending, self._pending = self._pending, None
         if pending and time.monotonic() <= pending["expires"]:
             return pending
+        if pending and pending.get("approval_request_id"):
+            self.mission_approvals.expire_request(pending["approval_request_id"])
         return None
 
     def _dispatch(self, text: str, source: str, history: list[dict[str, str]]) -> AssistantReply:
