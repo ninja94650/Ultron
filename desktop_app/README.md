@@ -11,7 +11,8 @@ A private Electron shell around the existing Python ULTRON engine. This is a loc
 - Existing browser controller remains ephemeral; no persistent browser profile is added.
 - Screen capture is off by default and asks before each screenshot is sent to cloud vision.
 - Guardian approvals remain in force. Desktop control remains disabled by default.
-- Push-to-talk uses optional local Whisper speech recognition. This is local ASR, not local LLM inference.
+- Push-to-talk uses optional local Whisper speech recognition and local TTS for spoken assistant replies. This is local ASR/TTS, not local LLM inference. The first push-to-talk use may download the selected Whisper model to the local cache.
+- An optional Gemini Live mode streams microphone audio to Google only after an explicit per-session confirmation. It is conversational audio mode; tool actions still go through the normal ULTRON assistant flow via push-to-talk/text.
 
 ## Windows development setup
 1. Create and activate the Python virtual environment.
