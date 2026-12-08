@@ -25,11 +25,13 @@ The bundled engine is written to `desktop/engine-build/`; the installer is writt
 
 ## Model and privacy defaults
 
-- The packaged Windows launcher forces `ASSISTANT_PROVIDER=cloud` and disables provider failover. It does not select Ollama.
-- No API key is bundled. Configure credentials in the private `%USERPROFILE%\.ultron.env` file; never commit secrets.
-- Cloud inference can incur charges if the provider account has billing enabled. A client-side setting cannot verify a provider's billing status. For a strict ₹0 limit, disable billing/overages at the provider and use only its free quota; stop when that quota is exhausted.
+- ULTRON uses cloud-only inference. Local LLM backends are not supported.
+- The shared model gateway accepts only OpenRouter's free-only router or exact provider:model entries in `ULTRON_FREE_MODEL_ALLOWLIST`. No paid default model is selected.
+- Provider failover is disabled by default. If the primary free provider is rate-limited or its quota is exhausted, ULTRON stops instead of switching accounts/providers.
+- No API key is bundled. Store credentials in Windows Credential Manager with `python -m core.secret_store set OPENROUTER_API_KEY` (or another supported provider key). Environment variables are development/CI overrides only.
+- A client-side setting cannot verify a provider's billing status. For a strict ₹0 limit, disable billing/overages at the provider and use only its free quota.
 - Phone access is not enabled by default. Do not expose the remote server to the public internet; enable it only after reviewing the pairing, TLS and network configuration.
-- Microphone transcription is processed locally. Cloud voice sessions and any cloud screen-analysis feature must be explicitly started by the user.
+- Microphone transcription is processed locally. Gemini Live and screen analysis require explicit consent and a configured, allowlisted free model; both remain unavailable when those conditions are not met.
 
 ## Update status
 
