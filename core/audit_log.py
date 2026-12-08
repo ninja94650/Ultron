@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import contextmanager
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,8 +25,20 @@ class AuditLog:
         conn.execute("PRAGMA busy_timeout = 10000")
         return conn
 
+    @contextmanager
+    def _connection(self):
+        conn = self._connect()
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def _initialize(self) -> None:
-        with self._connect() as conn:
+        with self._connection() as conn:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.execute(
                 """
@@ -59,7 +72,7 @@ class AuditLog:
         event_id = event_id or str(uuid.uuid4())
         occurred_at = datetime.now(timezone.utc).isoformat()
         payload_json = json.dumps(payload or {}, sort_keys=True, separators=(",", ":"), default=str)
-        with self._connect() as conn:
+        with self._connection() as conn:
             row = conn.execute("SELECT event_hash FROM audit_events ORDER BY id DESC LIMIT 1").fetchone()
             previous_hash = row["event_hash"] if row else "0" * 64
             digest_input = "|".join((event_id, occurred_at, actor, event_type, action_id, payload_json, previous_hash))
