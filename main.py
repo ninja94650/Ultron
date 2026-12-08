@@ -90,24 +90,6 @@ def run_diagnostics() -> int:
     except Exception as exc:
         print(f"\n  Microphone check skipped: {exc}")
 
-    try:
-        from ollama import Client
-
-        client = Client(host=os.getenv("OLLAMA_HOST", "http://localhost:11434"), timeout=4)
-        models = [getattr(m, "model", None) or m.get("model", "?") for m in client.list().models]  # type: ignore[union-attr]
-        print(f"  Ollama reachable. Models: {', '.join(models[:8]) or 'none pulled'}")
-        wanted = {
-            "chat": os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:7b-instruct"),
-            "vision": os.getenv("OLLAMA_VISION_MODEL", "qwen2.5vl:7b"),
-            "embeddings": os.getenv("OLLAMA_EMBED_MODEL", "nomic-embed-text"),
-        }
-        for role, name in wanted.items():
-            have = any(name.split(":")[0] in m for m in models)
-            print(f"    {'OK  ' if have else 'MISS'} {role}: {name}" + ("" if have else f"   -> ollama pull {name}"))
-    except Exception as exc:
-        print(f"  Ollama not reachable ({type(exc).__name__}); memory falls back to keyword search, "
-              "the assistant to built-in commands.")
-
     print(f"\n  Cloud key configured: {'yes' if os.getenv('CLOUD_API_KEY') else 'no'}")
     print(f"  Vision provider: {os.getenv('VISION_PROVIDER', 'auto')} | TTS provider: {os.getenv('TTS_PROVIDER', 'auto')}")
     print(f"  Wake word: {'ON' if env_bool('ULTRON_WAKE_WORD', False) else 'off'} | "
