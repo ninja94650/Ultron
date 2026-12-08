@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import inspect
 import tempfile
+import threading
 import unittest
 from decimal import Decimal
 from pathlib import Path
@@ -245,6 +246,54 @@ class MissionGraphTests(unittest.TestCase):
                 self.assertEqual(calls, [{"value": "after-restart"}])
             finally:
                 recovered.close()
+
+    def test_global_stop_signals_running_tool_before_it_can_finish(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            registry = ToolRegistry()
+            started = threading.Event()
+            release = threading.Event()
+
+            def slow_handler(_arguments: dict, context: ExecutionContext) -> dict:
+                started.set()
+                release.wait(timeout=5)
+                context.checkpoint()
+                return {"unexpected": "completed"}
+
+            registry.register(
+                ToolPolicy(
+                    tool_id="test.slow",
+                    description="Cooperative stop test",
+                    risk_tier=RiskTier.REVERSIBLE,
+                    reversible=True,
+                ),
+                slow_handler,
+            )
+            runtime = MissionGraphRuntime(
+                registry,
+                GuardianPolicy(),
+                AuditLog(Path(tmp) / "audit.sqlite3"),
+                checkpoint_path=Path(tmp) / "checkpoints.sqlite3",
+            )
+            result: dict = {}
+            worker = threading.Thread(
+                target=lambda: result.update(
+                    runtime.start_action("action-running-stop", "test.slow", {}, OperationMode.ASSIST)
+                )
+            )
+            try:
+                worker.start()
+                self.assertTrue(started.wait(timeout=3))
+                stop_result = runtime.stop_all()
+                self.assertEqual(stop_result["active_actions_signalled"], 1)
+                self.assertEqual(stop_result["pending_approvals_cancelled"], 0)
+                release.set()
+                worker.join(timeout=5)
+                self.assertFalse(worker.is_alive())
+                self.assertEqual(result["status"], "cancelled")
+            finally:
+                release.set()
+                worker.join(timeout=5)
+                runtime.close()
 
     def test_global_stop_invalidates_pending_approval(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
