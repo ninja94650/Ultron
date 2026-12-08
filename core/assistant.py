@@ -126,7 +126,8 @@ class UltronAssistant:
             tool = tools.get(tool_name)
             tier = tier_map.get(tool_name, RiskTier.READ_ONLY)
             specs.append(ToolSpec(name=tool_name, tier=tier, description=tool.description,
-                external_transmission=tool_name in {'inspect_screen', 'read_clipboard'}, reversible=tier == RiskTier.REVERSIBLE))
+                external_transmission=tool_name in {'inspect_screen', 'read_clipboard'},
+                reversible=tier == RiskTier.REVERSIBLE, enabled=tool_name != 'start_mission'))
         specs.append(ToolSpec('memory.delete', RiskTier.SENSITIVE, 'Delete saved user memories'))
         self.mission_policy = PolicyEngine(MissionToolRegistry(tuple(specs)))
 
