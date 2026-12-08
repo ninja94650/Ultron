@@ -7,7 +7,7 @@ from pathlib import Path
 
 from core.audit_log import AuditLog
 from core.guardian import ApprovalKind, GuardianPolicy, OperationMode, RiskTier, ToolPolicy
-from core.mission_graph import MissionGraphRuntime
+from core.mission_graph import MissionGraphRuntime, _redact
 from core.tool_registry import ExecutionContext, ToolRegistry
 
 
@@ -61,6 +61,20 @@ class GuardianPolicyTests(unittest.TestCase):
             self.guardian.evaluate(policy, OperationMode.ASSIST, capability="screen").kind,
             ApprovalKind.BLOCKED,
         )
+
+
+class ApprovalRedactionTests(unittest.TestCase):
+    def test_sensitive_argument_keys_and_inline_credentials_are_redacted(self) -> None:
+        value = _redact(
+            {
+                "apiKey": "do-not-show",
+                "command": "tool --api_key=inline-secret Bearer abcdefghijklmnopqrstuvwxyz123456",
+            }
+        )
+        rendered = str(value)
+        for secret in ("do-not-show", "inline-secret", "abcdefghijklmnopqrstuvwxyz123456"):
+            self.assertNotIn(secret, rendered)
+        self.assertIn("[REDACTED]", rendered)
 
 
 class AuditLogTests(unittest.TestCase):
