@@ -67,7 +67,7 @@ Additional hard rules:
 - Credentials, operating-system settings and irreversible operations must be Tier 3.
 - Any paid action is blocked. Tier 3 approval cannot override the ₹0 budget. Model routing accepts only OpenRouter's free-only router or exact provider:model entries in the free-model allowlist.
 - Provider failover is disabled by default. When the primary free provider is rate-limited or unavailable, ULTRON stops rather than rotating to another account/provider.
-- Screen, microphone, camera and audio transmission require an explicit, capability-specific, single-use consent grant. Read-only classification does not waive privacy consent.
+- Screen, microphone, camera, audio and other declared external-data capabilities require an explicit, tool- and argument-bound, single-use consent grant. A tool manifest must declare the exact capability; read-only classification does not waive privacy consent.
 - Dynamic skills and MCP tools are untrusted until registered with an explicit risk policy. Skill creation/editing is Tier 2.
 - Tier 3 confirmation is action-bound: the UI receives a fresh phrase containing the action ID suffix. Approval is not reusable for another action.
 - Mode changes are recorded in the audit log. Safe is the default.
