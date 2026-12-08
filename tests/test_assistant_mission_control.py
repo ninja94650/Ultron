@@ -46,7 +46,7 @@ class MissionControlAssistantTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_sensitive_action_requires_one_shot_approval(self):
-        reply = self.assistant._call_tool_gated("start_mission", {"request": "test"}, "text", False)
+        reply = self.assistant._call_tool_gated("open_app", {"name": "notepad"}, "text", False)
         self.assertTrue(reply.expects_reply)
         self.assertEqual(self.tools.calls, [])
         pending = self.assistant._take_pending()
