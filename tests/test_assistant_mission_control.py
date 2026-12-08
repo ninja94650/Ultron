@@ -58,6 +58,12 @@ class MissionControlAssistantTests(unittest.TestCase):
         self.assertIn("approval_granted", events)
         self.assertIn("approval_consumed", events)
 
+    def test_legacy_auto_confirm_cannot_bypass_mission_control(self):
+        self.assistant.auto_confirm = lambda: True
+        reply = self.assistant._call_tool_gated("open_app", {"name": "notepad"}, "text", False)
+        self.assertTrue(reply.expects_reply)
+        self.assertEqual(self.tools.calls, [])
+
     def test_external_data_is_blocked_without_consent(self):
         reply = self.assistant._call_tool_gated("inspect_screen", {"question": "read error"}, "text", False)
         self.assertEqual(reply.handled_by, "security")
