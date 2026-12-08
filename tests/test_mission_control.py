@@ -64,13 +64,23 @@ class GuardianPolicyTests(unittest.TestCase):
 
 
 class AuditLogTests(unittest.TestCase):
+    def test_concurrent_appends_preserve_a_single_hash_chain(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as tmp:
+            audit = AuditLog(Path(tmp) / "audit.sqlite3")
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                list(pool.map(lambda index: audit.append("parallel_event", {"index": index}), range(40)))
+            self.assertTrue(audit.verify_chain())
+            self.assertEqual(len(audit.list_events(limit=100)), 40)
+
     def test_append_only_chain_verifies_and_detects_tampering(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             audit = AuditLog(Path(tmp) / "audit.sqlite3")
             audit.append("action_requested", {"tool_id": "test.read"})
             audit.append("action_completed", {"ok": True})
             self.assertTrue(audit.verify_chain())
-            with audit._connect() as conn:
+            with audit._connection() as conn:
                 conn.execute("UPDATE audit_events SET payload_json = '{}' WHERE id = 1")
             self.assertFalse(audit.verify_chain())
 
