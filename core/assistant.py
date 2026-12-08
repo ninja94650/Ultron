@@ -258,8 +258,13 @@ class UltronAssistant:
                 self.mission_audit.record("memory_deleted", pending.get("action_id", ""), details={"count": n})
                 return AssistantReply(f"Done, {h}. {n} item(s) forgotten.", handled_by="pending")
             if is_negative(text):
+                request_id = pending.get("approval_request_id", "")
+                if request_id:
+                    self.mission_approvals.deny(request_id)
+                self.mission_audit.record("action_cancelled", pending.get("action_id", ""), details={"tool": pending.get("name", "memory.delete")})
                 return AssistantReply(f"Very well, {h}. Standing down.", handled_by="pending")
-            return None
+            self._pending = pending
+            return AssistantReply("Please confirm with yes or no before I continue.", expects_reply=True, handled_by="pending")
 
         if is_negative(text):
             return AssistantReply(f"Understood, {h}. Cancelled.", handled_by="pending")
