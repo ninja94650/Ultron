@@ -8,9 +8,21 @@ function updateStatus(d){[["cpu","cpu-bar","cpu_percent"],["ram","ram-bar","ram_
 $("composer").addEventListener("submit",async e=>{e.preventDefault();const text=$("prompt").value.trim();if(!text||busy)return;$("prompt").value="";addMessage("user",text);setState("thinking","THINKING");busy=true;await send("chat.send",{text});busy=false;});
 $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("composer").requestSubmit();}});
 $("refresh-status").addEventListener("click",()=>send("status.get"));
+$("save-memory").addEventListener("click",async()=>{
+ const content=window.prompt("What should ULTRON remember?");
+ if(!content||!content.trim())return;
+ const title=window.prompt("Memory title (optional):",content.trim().slice(0,70))||"";
+ await send("memory.remember",{title,content});
+ activity("Memory save requested");
+});
 $("mic").addEventListener("click",async()=>{setState("listening","LISTENING");activity("Push-to-talk · local Whisper speech recognition");await send("voice.start");});
 $("screen").addEventListener("click",async()=>{if(!window.confirm("ULTRON will capture your screen and send the image to an eligible free cloud vision provider for this request. Continue?"))return;const q=window.prompt("What should ULTRON inspect?","Describe what is visible and identify anything that needs attention.");if(q===null)return;setState("thinking","SCREEN ANALYSIS");activity("One-time screen sharing approved");await send("screen.inspect",{cloud_consent:true,question:q,mode:"general"});});
-document.querySelectorAll(".rail-btn").forEach(b=>b.addEventListener("click",async()=>{document.querySelectorAll(".rail-btn").forEach(x=>x.classList.remove("active"));b.classList.add("active");if(b.dataset.view==="memory"){await send("memory.list");activity("Memory catalogue requested");}else if(b.dataset.view==="missions"){activity("Mission pipeline available");addMessage("ultron","Describe the task you want completed. I can launch the existing multi-agent mission pipeline after its normal approval.");}}));
+document.querySelectorAll(".rail-btn").forEach(b=>b.addEventListener("click",async()=>{document.querySelectorAll(".rail-btn").forEach(x=>x.classList.remove("active"));b.classList.add("active");if(b.dataset.view==="memory"){
+ await send("memory.list");activity("Memory catalogue requested");
+ const id=window.prompt("To forget a memory, enter its ID. Leave blank to keep all memories.");
+ if(id&&/^\\d+$/.test(id)&&window.confirm("Permanently delete memory #"+id+"?"))
+  await send("memory.delete",{id:Number(id),confirm:true});
+ }else if(b.dataset.view==="missions"){activity("Mission pipeline available");addMessage("ultron","Describe the task you want completed. I can launch the existing multi-agent mission pipeline after its normal approval.");}}));
 window.ultron.onEvent(e=>{const t=e&&e.type,p=e&&e.payload||{};if(t==="ready"){updateStatus({state:"online"});setState("idle","SYSTEM READY");activity("ULTRON engine connected");send("status.get");}
 else if(t==="chat.reply"){if(p.text)addMessage("ultron",p.text);setState("idle","STANDING BY");activity("Response generated · "+(p.handled_by||"assistant"));}
 else if(t==="status")updateStatus(p);
