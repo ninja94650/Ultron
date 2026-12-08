@@ -38,3 +38,18 @@ The GitHub updater must not embed a personal access token in the installed appli
 ## Security
 
 Keep credentials in the OS user's private profile, review permissions before granting tool actions, and do not run ULTRON with administrator privileges unless a specific task requires it.
+
+## Mission Control architecture
+
+Mission Control is the shared execution and safety shell for ULTRON. Developer Studio remains a primary workspace within it. The foundation adds:
+
+- Assist and Safe operating modes with backend-enforced four-tier Guardian permissions.
+- LangGraph interrupt/resume for approval-required actions and SQLite checkpoints.
+- An append-only, hash-chained local audit log.
+- An authenticated loopback-only FastAPI/WebSocket service.
+- A global STOP on Escape and in the Windows system tray.
+- A ₹0 hard block for positive estimated tool costs and explicit one-use consent for sensitive capture/transmission.
+
+See [docs/MISSION_CONTROL_ARCHITECTURE.md](docs/MISSION_CONTROL_ARCHITECTURE.md) for the architecture, API contract, implementation boundaries and remaining integration work.
+
+**Foundation status:** the registry currently exposes only a local status tool. Developer Studio's sample editor remains preview data until real project access and code tools are connected. This milestone does not enable arbitrary shell, browser automation, desktop control, MCP execution, voice confirmation or public remote access.
