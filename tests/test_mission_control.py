@@ -47,18 +47,27 @@ class GuardianPolicyTests(unittest.TestCase):
         self.assertEqual(decision.kind, ApprovalKind.BLOCKED)
 
     def test_private_data_transmission_needs_explicit_consent(self) -> None:
-        policy = self.policy(RiskTier.READ_ONLY, external_transmission=True)
+        policy = self.policy(
+            RiskTier.READ_ONLY,
+            external_transmission=True,
+            required_capabilities=("external_transmission",),
+        )
         self.assertEqual(
-            self.guardian.evaluate(policy, OperationMode.ASSIST).kind,
+            self.guardian.evaluate(policy, OperationMode.ASSIST, capability="external_transmission").kind,
             ApprovalKind.BLOCKED,
         )
         self.assertEqual(
-            self.guardian.evaluate(policy, OperationMode.ASSIST, consent_granted=True).kind,
+            self.guardian.evaluate(
+                policy,
+                OperationMode.ASSIST,
+                consent_granted=True,
+                capability="external_transmission",
+            ).kind,
             ApprovalKind.NONE,
         )
 
     def test_screen_capture_needs_explicit_consent_even_when_read_only(self) -> None:
-        policy = self.policy(RiskTier.READ_ONLY)
+        policy = self.policy(RiskTier.READ_ONLY, required_capabilities=("screen",))
         self.assertEqual(
             self.guardian.evaluate(policy, OperationMode.ASSIST, capability="screen").kind,
             ApprovalKind.BLOCKED,
