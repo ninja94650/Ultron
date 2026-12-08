@@ -228,17 +228,24 @@ def main(argv: list[str] | None = None) -> None:
         return memory_store.import_memories_json(raw_json)
 
     def inspect_screen_now(question: str) -> str:
-        res = analyze_screen(question=question)
-        if res.get("spoken"):
-            voice_engine.speak(res["spoken"])
-        return res.get("analysis", "")
+        return "Screen analysis is temporarily blocked until Mission Control provides a per-capture cloud-transmission consent prompt."
 
     def inspect_for_assistant(question: str, mode: str, reuse_last: bool) -> dict:
-        return analyze_screen(question=question, mode=mode, reuse_last=reuse_last)
+        return {"analysis": "Screen analysis is blocked until explicit per-capture cloud-transmission consent is implemented.", "spoken": ""}
 
     # ---- missions (LangGraph pipeline) --------------------------------------------------------
     def run_mission(request_text: str, target_url: str) -> dict:
         nonlocal latest_workspace
+        # The current legacy graph writes model-generated files and executes project tests
+        # directly on the host. Keep it disabled until a disposable, network-restricted
+        # execution adapter is implemented and registered with Mission Control.
+        return {
+            "project_dir": "",
+            "written_files": [],
+            "client_package": "Mission execution is paused: the isolated code-runner sandbox is not ready. Developer Studio remains available for workspace design work; execution will be enabled after sandbox verification.",
+            "tests_passed": False,
+            "blocked": True,
+        }
         initial_state = {
             "request": request_text,
             "target_url": target_url,
