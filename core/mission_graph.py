@@ -26,6 +26,15 @@ else:
     _LANGGRAPH_IMPORT_ERROR = None
 
 log = logging.getLogger(__name__)
+_SECRET_TEXT = re.compile(
+    r"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|password|passwd|client[_-]?secret|secret)\s*([=:])\s*([^\s,;]+)"
+)
+_BEARER_TEXT = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{16,}")
+_TOKEN_TEXT = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,})\b")
+_PRIVATE_KEY_TEXT = re.compile(
+    r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----.*?-----END (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----",
+    re.DOTALL,
+)
 
 
 class ActionState(TypedDict, total=False):
@@ -49,7 +58,12 @@ def _redact(value: Any, key: str = "") -> Any:
         return {str(k): _redact(v, str(k)) for k, v in value.items()}
     if isinstance(value, list):
         return [_redact(item) for item in value]
-    if isinstance(value, (str, int, float, bool)) or value is None:
+    if isinstance(value, str):
+        value = _PRIVATE_KEY_TEXT.sub("[REDACTED PRIVATE KEY]", value)
+        value = _SECRET_TEXT.sub(lambda match: f"{match.group(1)}{match.group(2)}[REDACTED]", value)
+        value = _BEARER_TEXT.sub("[REDACTED TOKEN]", value)
+        return _TOKEN_TEXT.sub("[REDACTED TOKEN]", value)
+    if isinstance(value, (int, float, bool)) or value is None:
         return value
     return str(value)
 
