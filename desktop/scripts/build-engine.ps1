@@ -28,6 +28,7 @@ $pyinstallerArgs = @(
   '--collect-all', 'starlette',
   '--collect-all', 'uvicorn',
   '--collect-all', 'pydantic',
+  '--collect-all', 'keyring',
   '--collect-submodules', 'openai',
   '--collect-all', 'pystray',
   '--collect-all', 'PIL',
