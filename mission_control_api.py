@@ -198,7 +198,7 @@ def create_app(token: str | None = None) -> FastAPI:
         consent_grants[grant_id] = (body.capability, time.monotonic() + 60)
         audit.append(
             "explicit_consent_granted",
-            {"capability": body.capability, "purpose": body.purpose, "expires_in_seconds": 60},
+            {"capability": body.capability, "purpose_length": len(body.purpose), "expires_in_seconds": 60},
             actor="user",
         )
         await events.publish("consent_granted", {"capability": body.capability, "expires_in_seconds": 60})
