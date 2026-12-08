@@ -41,8 +41,9 @@ class ActionState(TypedDict, total=False):
 
 
 def _redact(value: Any, key: str = "") -> Any:
-    sensitive = ("password", "secret", "token", "api_key", "authorization", "credential")
-    if any(part in key.lower() for part in sensitive):
+    normalized_key = key.lower().replace("_", "").replace("-", "")
+    sensitive = ("password", "secret", "token", "apikey", "authorization", "credential", "privatekey", "accesskey")
+    if any(part in normalized_key for part in sensitive):
         return "[REDACTED]"
     if isinstance(value, dict):
         return {str(k): _redact(v, str(k)) for k, v in value.items()}
@@ -170,13 +171,13 @@ class MissionGraphRuntime:
             self.audit.append("action_cancelled", {"tool_id": tool_id, "reason": str(exc)}, action_id=action_id)
             return {"status": "cancelled", "error": str(exc)}
         except Exception as exc:
-            log.exception("ULTRON action failed: %s", action_id)
+            log.error("ULTRON action failed: %s (%s)", action_id, type(exc).__name__)
             self.audit.append(
                 "action_failed",
                 {"tool_id": tool_id, "error_type": type(exc).__name__},
                 action_id=action_id,
             )
-            return {"status": "failed", "error": f"{type(exc).__name__}: {str(exc)[:240]}"}
+            return {"status": "failed", "error": f"Action failed ({type(exc).__name__}). Sensitive exception details were not exposed."}
         finally:
             self._stop_events.pop(action_id, None)
 
