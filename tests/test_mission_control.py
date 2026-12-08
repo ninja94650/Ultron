@@ -150,6 +150,55 @@ class MissionGraphTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_tier_three_accepts_action_bound_confirmation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime, calls = self.make_runtime(tmp)
+            try:
+                result = runtime.start_action(
+                    "action-bound-confirm",
+                    "test.critical",
+                    {"value": "confirmed"},
+                    OperationMode.SAFE,
+                )
+                self.assertEqual(result["status"], "awaiting_approval")
+                phrase = runtime.list_pending_approvals()[0]["confirmation_phrase"]
+                self.assertTrue(phrase.endswith("BOUND-CONFIRM"[-6:].upper()))
+                completed = runtime.resume_action(
+                    "action-bound-confirm",
+                    approved=True,
+                    confirmation=phrase,
+                )
+                self.assertEqual(completed["status"], "completed")
+                self.assertEqual(calls, [{"value": "confirmed"}])
+            finally:
+                runtime.close()
+
+    def test_pending_approval_is_recovered_from_sqlite_checkpoint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime, calls = self.make_runtime(tmp)
+            audit = runtime.audit
+            checkpoint_path = runtime.checkpoint_path
+            runtime.start_action(
+                "action-recovery",
+                "test.sensitive",
+                {"value": "after-restart"},
+                OperationMode.SAFE,
+            )
+            runtime._connection.close()
+            recovered = MissionGraphRuntime(
+                runtime.registry,
+                GuardianPolicy(),
+                audit,
+                checkpoint_path=checkpoint_path,
+            )
+            try:
+                self.assertEqual(len(recovered.list_pending_approvals()), 1)
+                completed = recovered.resume_action("action-recovery", approved=True)
+                self.assertEqual(completed["status"], "completed")
+                self.assertEqual(calls, [{"value": "after-restart"}])
+            finally:
+                recovered.close()
+
     def test_global_stop_invalidates_pending_approval(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             runtime, calls = self.make_runtime(tmp)
