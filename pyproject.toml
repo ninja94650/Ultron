@@ -19,7 +19,7 @@ optional-dependencies = { voice = { file = ["requirements-voice.txt"] }, live = 
 
 [tool.setuptools]
 py-modules = ["main"]
-packages = ["core", "memory", "tools", "triggers", "voice"]
+packages = ["core", "core.mission_control", "memory", "tools", "triggers", "voice"]
 
 [tool.ruff]
 line-length = 120
