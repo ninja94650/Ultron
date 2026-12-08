@@ -135,14 +135,15 @@ Only loopback binding is accepted. Do not expose this API through a router, tunn
 - Focused unit tests for tier decisions, consent, spend blocking, approvals, checkpoints and STOP
 
 ### Next integration milestones
-1. Register read-only project/file/Git tools and connect real project selection to Developer Studio.
-2. Add sandboxed write tools, diff previews, backups and explicit per-operation approvals.
-3. Add browser automation in an isolated Playwright context; do not reuse persistent browser profiles.
-4. Add desktop automation behind scoped window/process capabilities and Guardian approval.
-5. Add MCP discovery with manifest validation, per-tool permissions and OS-isolated workers.
-6. Add dynamic skill authoring with Tier 2 approval and a review/signing workflow.
-7. Add wake-word/speech queue and consent UI; keep cloud microphone/screen transmission opt-in.
-8. Add crash/restart, STOP race, malicious tool manifest, origin/auth and Windows installer integration tests.
+1. Add a deterministic command router for known local commands before any model call; no eligible free model means stop or return a deterministic result.
+2. Register read-only project/file/Git tools and connect real project selection to Developer Studio.
+3. Add sandboxed write tools, diff previews, backups and explicit per-operation approvals.
+4. Add browser automation in an isolated Playwright context; do not reuse persistent browser profiles.
+5. Add closed-loop desktop automation (observe → act → verify → recover) behind scoped window/process capabilities and Guardian approval.
+6. Add MCP discovery with manifest validation, per-tool permissions and OS-isolated workers.
+7. Add dynamic skill authoring with Tier 2 approval and a review/signing workflow.
+8. Add wake-word/speech queue and consent UI; keep cloud microphone/screen transmission opt-in.
+9. Add crash/restart, STOP race, malicious tool manifest, origin/auth and Windows installer integration tests.
 
 ## 9. Current limitations — do not overstate readiness
 
