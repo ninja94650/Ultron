@@ -23,9 +23,11 @@ $pyinstallerArgs = @(
   '--collect-submodules', 'langchain',
   '--collect-submodules', 'langchain_core',
   '--collect-submodules', 'openai',
-  '--collect-submodules', 'ollama',
   '--collect-all', 'pystray',
   '--collect-all', 'PIL',
+  '--collect-all', 'whisper',
+  '--collect-all', 'sounddevice',
+  '--collect-all', 'google.genai',
   $entryPoint
 )
 
