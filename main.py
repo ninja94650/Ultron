@@ -27,7 +27,6 @@ from core.persona import honorific, startup_greeting
 from core.scheduler import Reminder, ReminderScheduler
 from core.sentinel import Alert, Sentinel
 from memory.store import MemoryKind, UltronMemoryStore
-from tools.screen_vision import analyze_screen
 from tools.skills_manager import SkillsManager
 from tools.system_tools import build_tools
 from tools.workspace_writer import WorkspaceWriter
