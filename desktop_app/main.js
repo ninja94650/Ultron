@@ -36,5 +36,14 @@ ipcMain.handle("ultron:send",(_event,msg)=>{
  child.stdin.write(encoded+"\n");return {accepted:true};
 });
 app.whenReady().then(()=>{startBridge();createWindow();app.on("activate",()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});});
-app.on("before-quit",()=>{closing=true;try{if(child&&!child.killed){child.stdin.write(JSON.stringify({command:"app.shutdown",payload:{}})+"\n");child.kill();}}catch(_){}});
+app.on("before-quit",event=>{
+ if(closing)return;
+ if(!child||child.killed){closing=true;return;}
+ event.preventDefault();
+ closing=true;
+ const forceExit=setTimeout(()=>{try{if(child&&!child.killed)child.kill();}catch(_){}app.quit();},6000);
+ child.once("exit",()=>{clearTimeout(forceExit);child=null;app.quit();});
+ try{child.stdin.end(JSON.stringify({command:"app.shutdown",payload:{}})+"\n");}
+ catch(_){try{child.kill();}catch(__){}}
+});
 app.on("window-all-closed",()=>{if(process.platform!=="darwin")app.quit();});
