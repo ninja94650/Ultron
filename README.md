@@ -16,6 +16,7 @@ watches the workstation in the background.
 - **Reminders and timers:** persistent across restarts; missed reminders are announced at startup.
 - **Sentinel:** warns about sustained CPU, memory, disk and battery problems, and about new listening ports.
 - **Desktop:** system tray, Mission Control window, and a HUD with a status orb and chat log.
+- **Electron desktop (development):** private local desktop shell with the existing assistant/tool loop, holographic interface, mission activity, telemetry, memory, local Whisper/TTS push-to-talk, opt-in Gemini Live conversation and consent-gated screen analysis. See `docs/DESKTOP_APP.md`.
 - **Hologram:** optional paired browser dashboard with live telemetry and remote voice-stop/privacy controls.
 - **Plugin sandbox:** optional WASI WebAssembly plugins in disposable worker processes, with no preopened filesystem or network, bounded memory/fuel/time, and explicit per-run approval.
 - **Desktop control:** opt-in observe → approve → act → verify → re-observe loop with screenshot-bound actions and no automatic retries.
@@ -27,6 +28,10 @@ watches the workstation in the background.
 - Optional: a cloud API key (OpenAI-compatible) for chat, vision or speech
 
 ## Quick start
+
+### Electron desktop shell (development)
+
+See `docs/DESKTOP_APP.md` for the local Windows development setup. The Electron shell is not yet a self-contained signed installer and is not deployed as a website.
 
 ```bash
 python -m venv .venv

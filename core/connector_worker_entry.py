@@ -1,5 +1,6 @@
 """Fixed worker entrypoint; no dynamic connector imports or network operations."""
-import json, sys
+import json
+import sys
 
 def main() -> int:
     try:
