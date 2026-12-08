@@ -6,35 +6,22 @@ Levels:
   3 — Advanced reasoning (architecture, planning, multi-step debugging)
   4 — Specialist processing (vision, coding, OCR, security analysis, research)
 
-Supports local Ollama, optional OpenAI-compatible cloud fallback, capability
-detection, circuit breakers, context-window budgeting, session reuse, and caching.
+Delegates inference to the shared free-only cloud gateway and retains task classification,
+capability detection, context-window budgeting, and local response caching.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import logging
 import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import IntEnum
 from typing import Any
 
 from core.resource_manager import ResourceManager
-
-try:
-    from ollama import Client as OllamaClient
-except ImportError:  # pragma: no cover
-    OllamaClient = None  # type: ignore[assignment]
-
-try:
-    from openai import OpenAI
-except ImportError:  # pragma: no cover
-    OpenAI = None  # type: ignore[assignment]
-
-log = logging.getLogger(__name__)
-
+from core.llm_gateway import LLMGateway, GatewayError
 
 class IntelligenceLevel(IntEnum):
     DETERMINISTIC = 1
@@ -46,7 +33,7 @@ class IntelligenceLevel(IntEnum):
 @dataclass(frozen=True)
 class ModelCapabilities:
     name: str
-    provider: str  # "deterministic" | "ollama" | "cloud"
+    provider: str  # "deterministic" | cloud provider name
     level: IntelligenceLevel
     context_window: int = 8192
     supports_json: bool = True
@@ -69,28 +56,7 @@ class ModelRouter:
 
     def __init__(self, resource_manager: ResourceManager | None = None) -> None:
         self.resources = resource_manager or ResourceManager()
-        self.provider_pref = os.getenv("ASSISTANT_PROVIDER", "auto").strip().lower()
-        self.ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434").strip()
-        self.cloud_key = os.getenv("CLOUD_API_KEY", "").strip()
-        self.cloud_url = os.getenv("CLOUD_BASE_URL", "https://api.openai.com/v1").strip()
-        self.groq_key = os.getenv("GROQ_API_KEY", "").strip()
-        self.groq_url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").strip()
-        self.allow_provider_failover = os.getenv("ULTRON_ALLOW_PROVIDER_FAILOVER", "false").strip().lower() in (
-            "1", "true", "yes", "on"
-        )
-        self.timeout = float(os.getenv("ULTRON_MODEL_TIMEOUT_SEC", "60"))
-
-        self.models = {
-            IntelligenceLevel.LIGHTWEIGHT: os.getenv("OLLAMA_FAST_MODEL", os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:7b-instruct")).strip(),
-            IntelligenceLevel.REASONING: os.getenv("OLLAMA_REASONING_MODEL", os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:7b-instruct")).strip(),
-            IntelligenceLevel.SPECIALIST: os.getenv("OLLAMA_CODE_MODEL", os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:7b-instruct")).strip(),
-            "vision": os.getenv("OLLAMA_VISION_MODEL", "qwen2.5vl:7b").strip(),
-            "cloud_fast": os.getenv("CLOUD_FAST_MODEL", os.getenv("CLOUD_CHAT_MODEL", "gpt-4o-mini")).strip(),
-            "cloud_reasoning": os.getenv("CLOUD_REASONING_MODEL", os.getenv("CLOUD_CHAT_MODEL", "gpt-4o-mini")).strip(),
-            "groq_chat": os.getenv("GROQ_CHAT_MODEL", "openai/gpt-oss-20b").strip(),
-        }
-        self._down_until: dict[str, float] = {}
-        self._ollama_installed_cache: list[str] | None = None
+        self.gateway = LLMGateway()
 
     # ------------------------------------------------------------------ routing
     def classify_level(
@@ -107,30 +73,11 @@ class ModelRouter:
         if needs_vision or needs_coding or needs_security:
             return IntelligenceLevel.SPECIALIST
         lower = task.lower()
-        if any(k in lower for k in ("architect", "plan", "debug", "root cause", "design", "refactor", "security")):
+        if any(k in lower for k in ("architect", "architecture", "plan", "debug", "root cause", "design", "refactor", "security", "brainstorm", "research", "analyze", "compare", "evaluate", "tradeoff", "think deeply")):
             return IntelligenceLevel.REASONING
-        if any(k in lower for k in ("code", "implement", "ocr", "screenshot", "vision", "audit")):
+        if any(k in lower for k in ("code", "implement", "program", "build", "create", "develop", "ocr", "screenshot", "vision", "audit")):
             return IntelligenceLevel.SPECIALIST
         return IntelligenceLevel.LIGHTWEIGHT
-
-    def _available_providers(self) -> list[str]:
-        now = time.monotonic()
-        providers: list[str] = []
-        if self.provider_pref in ("auto", "ollama") and OllamaClient is not None:
-            if self._down_until.get("ollama", 0.0) <= now:
-                providers.append("ollama")
-        if self.provider_pref in ("auto", "cloud") and OpenAI is not None and self.cloud_key:
-            if self._down_until.get("cloud", 0.0) <= now:
-                providers.append("cloud")
-        if (
-            self.provider_pref in ("auto", "cloud")
-            and OpenAI is not None
-            and self.groq_key
-            and (not self.cloud_key or self.allow_provider_failover)
-        ):
-            if self._down_until.get("groq", 0.0) <= now:
-                providers.append("groq")
-        return providers
 
     def detect_capabilities(self, provider: str, model: str, level: IntelligenceLevel, *, vision: bool = False) -> ModelCapabilities:
         ctx = int(os.getenv("ULTRON_CONTEXT_WINDOW", "8192"))
@@ -175,25 +122,25 @@ class ModelRouter:
             )
             return RouteDecision(chosen_level, "deterministic", "deterministic", caps, "Level 1 deterministic execution")
 
-        # On low memory, prefer lightweight local or cloud if available
-        if self.resources.is_low_memory() and chosen_level == IntelligenceLevel.REASONING:
-            chosen_level = IntelligenceLevel.LIGHTWEIGHT
-
-        providers = self._available_providers()
-        if not providers:
+        route_task = task
+        if needs_coding:
+            route_task += " coding"
+        if needs_security:
+            route_task += " security"
+        routes = self.gateway.route_candidates(route_task, needs_vision=needs_vision)
+        if not routes:
             caps = ModelCapabilities("fallback", "deterministic", IntelligenceLevel.DETERMINISTIC, 0)
-            return RouteDecision(IntelligenceLevel.DETERMINISTIC, "deterministic", "fallback", caps, "No LLM provider available; falling back to deterministic")
+            return RouteDecision(
+                IntelligenceLevel.DETERMINISTIC, "deterministic", "fallback", caps,
+                "No eligible free model provider; no paid route will be attempted",
+            )
 
-        provider = providers[0]
-        if provider == "ollama":
-            model = self.models["vision"] if needs_vision else self.models[chosen_level]
-        elif provider == "cloud":
-            model = self.models["cloud_reasoning"] if chosen_level >= IntelligenceLevel.REASONING else self.models["cloud_fast"]
-        else:
-            model = self.models["groq_chat"]
-
-        caps = self.detect_capabilities(provider, model, chosen_level, vision=needs_vision)
-        return RouteDecision(chosen_level, provider, model, caps, f"Level {int(chosen_level)} via {provider}:{model}")
+        route = routes[0]
+        caps = self.detect_capabilities(route.provider, route.model, chosen_level, vision=needs_vision)
+        return RouteDecision(
+            chosen_level, route.provider, route.model, caps,
+            f"Level {int(chosen_level)} via {route.provider}:{route.model} (free-only policy)",
+        )
 
     # -------------------------------------------------------- context & caching
     @staticmethod
@@ -216,23 +163,6 @@ class ModelRouter:
             used += cost
         return system + list(reversed(kept))
 
-    def _get_session(self, provider: str) -> Any:
-        key = f"client:{provider}"
-        cached = self.resources.get_model_session(key)
-        if cached is not None:
-            return cached
-        t0 = time.perf_counter()
-        if provider == "ollama" and OllamaClient is not None:
-            client = OllamaClient(host=self.ollama_host, timeout=self.timeout)
-        elif provider == "cloud" and OpenAI is not None and self.cloud_key:
-            client = OpenAI(api_key=self.cloud_key, base_url=self.cloud_url, timeout=self.timeout)
-        elif provider == "groq" and OpenAI is not None and self.groq_key:
-            client = OpenAI(api_key=self.groq_key, base_url=self.groq_url, timeout=self.timeout)
-        else:
-            return None
-        load_ms = (time.perf_counter() - t0) * 1000
-        return self.resources.register_model_session(key, provider, session=client, load_time_ms=load_ms)
-
     def complete(
         self,
         messages: list[dict[str, Any]],
@@ -242,61 +172,57 @@ class ModelRouter:
         json_mode: bool = False,
         temperature: float = 0.2,
         use_cache: bool = True,
+        needs_vision: bool = False,
     ) -> dict[str, Any]:
-        """Execute a routed completion with caching, context trimming, and provider fallback."""
-        decision = self.select(task or str(messages[-1].get("content", "")) if messages else "", level=level)
+        """Execute through the unified gateway with free-only failover and local caching."""
+        inferred_task = task or (str(messages[-1].get("content", "")) if messages else "")
+        decision = self.select(inferred_task, level=level, needs_vision=needs_vision)
         if decision.provider == "deterministic":
-            return {"content": "", "provider": "deterministic", "model": "deterministic", "cached": False, "level": 1}
+            return {
+                "content": "", "provider": "deterministic", "model": "deterministic",
+                "cached": False, "level": 1,
+            }
 
         trimmed = self.trim_messages(messages, max(512, decision.capabilities.context_window // 2))
         cache_key = ""
         if use_cache:
-            digest = hashlib.sha256(json.dumps({"m": trimmed, "lvl": int(decision.level), "j": json_mode}, sort_keys=True).encode()).hexdigest()
+            payload = {
+                "messages": trimmed,
+                "level": int(decision.level),
+                "json_mode": json_mode,
+                "provider": decision.provider,
+                "model": decision.model,
+                "privacy_mode": self.gateway.privacy_mode,
+            }
+            digest = hashlib.sha256(
+                json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+            ).hexdigest()
             cache_key = f"llm:{digest}"
             hit = self.resources.cache.get(cache_key)
             if hit is not None:
                 return {**hit, "cached": True}
 
-        errors: list[str] = []
-        for provider in self._available_providers():
-            if provider == "ollama":
-                model = self.models[decision.level]
-            elif provider == "cloud":
-                model = self.models["cloud_reasoning"]
-            else:
-                model = self.models["groq_chat"]
-            client = self._get_session(provider)
-            if client is None:
-                continue
-            t0 = time.perf_counter()
-            try:
-                if provider == "ollama":
-                    kwargs: dict[str, Any] = {"options": {"temperature": temperature}}
-                    if json_mode:
-                        kwargs["format"] = "json"
-                    resp = client.chat(model=model, messages=trimmed, **kwargs)
-                    content = (resp.message.content or "").strip()
-                else:
-                    kwargs = {"temperature": temperature}
-                    if json_mode:
-                        kwargs["response_format"] = {"type": "json_object"}
-                    resp = client.chat.completions.create(model=model, messages=trimmed, **kwargs)
-                    content = (resp.choices[0].message.content or "").strip()
-                elapsed_ms = (time.perf_counter() - t0) * 1000
-                self.resources.record_latency(f"inference:{provider}", elapsed_ms)
-                result = {
-                    "content": content,
-                    "provider": provider,
-                    "model": model,
-                    "cached": False,
-                    "level": int(decision.level),
-                    "latency_ms": round(elapsed_ms, 2),
-                }
-                if use_cache and cache_key:
-                    self.resources.cache.set(cache_key, result)
-                return result
-            except Exception as exc:
-                errors.append(f"{provider}: {exc}")
-                self._down_until[provider] = time.monotonic() + 30.0
+        started = time.perf_counter()
+        try:
+            result = self.gateway.complete(
+                trimmed,
+                task=inferred_task,
+                json_mode=json_mode,
+                temperature=temperature,
+                preferred_provider=decision.provider,
+                needs_vision=needs_vision,
+            )
+        except GatewayError as exc:
+            raise RuntimeError(str(exc)) from None
 
-        raise RuntimeError("; ".join(errors) or "No LLM provider succeeded")
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        provider = str(result.get("provider", "unknown"))
+        result.update({
+            "cached": False,
+            "level": int(decision.level),
+            "latency_ms": round(float(result.get("latency_ms", elapsed_ms)), 2),
+        })
+        self.resources.record_latency(f"inference:{provider}", elapsed_ms)
+        if use_cache and cache_key and provider == decision.provider:
+            self.resources.cache.set(cache_key, result)
+        return result
