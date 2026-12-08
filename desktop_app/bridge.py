@@ -56,6 +56,8 @@ class DesktopRuntime:
         self.latest_workspace: Path | None = None
         self._voice_lock = threading.Lock()
         self._whisper_model = None
+        self.live_session = None
+        self.live_listener = None
         self._closed = False
         self._status_stop = threading.Event()
 
@@ -150,6 +152,12 @@ class DesktopRuntime:
                                    "provider":result.get("provider","unknown"),"elapsed_sec":result.get("elapsed_sec")})
         elif command == "voice.start":
             self.start_voice_capture()
+        elif command == "voice.live.start":
+            if data.get("cloud_consent") is not True:
+                raise PermissionError("Live voice requires explicit approval to stream microphone audio to Google.")
+            self.start_live_voice()
+        elif command == "voice.live.stop":
+            self.stop_live_voice()
         elif command == "sentinel.toggle":
             self.sentinel.set_enabled(data.get("enabled") is True)
             emit("status", self.status())
@@ -157,6 +165,63 @@ class DesktopRuntime:
             self.close()
         else:
             raise ValueError("Unsupported desktop command.")
+
+    def start_live_voice(self) -> None:
+        if self.live_session is not None and self.live_session.is_running:
+            emit("voice.live.status", {"state":"active","message":"Gemini Live is already running."})
+            return
+        from core.live_session import LiveVoiceSession
+        from triggers.clap_listener import DoubleClapListener
+
+        self.live_session = LiveVoiceSession(
+            on_text=lambda speaker, text: emit("voice.live.text", {"speaker":speaker,"text":text}),
+            on_status=lambda message: emit("voice.live.status", {"state":"active" if "connected" in message.lower() else "info","message":message}),
+        )
+        self.live_listener = DoubleClapListener(
+            on_double_clap=lambda: self.voice.interrupt(),
+            on_transcript=lambda text: emit("voice.transcript", {"text":text}),
+            on_status=lambda message: emit("voice.live.status", {"state":"info","message":message}),
+            is_speaking=lambda: self.voice.is_speaking,
+            on_live_audio=self.live_session.push_audio,
+        )
+        self.live_listener.start()
+        if not self.live_listener.set_live_mode(True):
+            self.live_listener.stop()
+            self.live_listener = None
+            self.live_session = None
+            raise RuntimeError("Microphone is busy, muted, or unavailable.")
+        previous_consent = os.getenv("ULTRON_CLOUD_CONSENT")
+        os.environ["ULTRON_CLOUD_CONSENT"] = "true"
+        try:
+            started = self.live_session.start()
+        finally:
+            if previous_consent is None:
+                os.environ.pop("ULTRON_CLOUD_CONSENT", None)
+            else:
+                os.environ["ULTRON_CLOUD_CONSENT"] = previous_consent
+        if not started:
+            self.live_listener.set_live_mode(False)
+            self.live_listener.stop()
+            self.live_listener = None
+            self.live_session = None
+            raise RuntimeError("Gemini Live is unavailable. Verify the key, free-model allowlist, privacy mode and quota.")
+        emit("voice.live.status", {"state":"connecting","message":"Live voice requested. Audio streams to Google while this mode is active; use headphones for echo control."})
+
+    def stop_live_voice(self) -> None:
+        listener, self.live_listener = self.live_listener, None
+        session, self.live_session = self.live_session, None
+        if listener is not None:
+            try:
+                listener.set_live_mode(False)
+                listener.stop()
+            except Exception:
+                pass
+        if session is not None:
+            try:
+                session.stop()
+            except Exception:
+                pass
+        emit("voice.live.status", {"state":"idle","message":"Gemini Live stopped; microphone stream closed."})
 
     def start_voice_capture(self) -> None:
         if not self._voice_lock.acquire(blocking=False): raise RuntimeError("Voice capture is already running.")
@@ -186,6 +251,7 @@ class DesktopRuntime:
         self._closed=True
         self._status_stop.set()
         try:
+            self.stop_live_voice()
             self.tools.shutdown(); self.assistant.shutdown(); self.scheduler.stop(); self.sentinel.stop(); self.voice.shutdown()
         finally: emit("shutdown", {"state":"stopped"})
 
