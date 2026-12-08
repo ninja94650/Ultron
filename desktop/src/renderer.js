@@ -109,6 +109,7 @@ Install dependencies, then run the development server.
     $$('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.page === page));
     const activeNav = $('.nav-item[data-page="' + page + '"]');
     $('#breadcrumb-current').textContent = activeNav ? activeNav.innerText.trim() : page;
+    if (page === 'activity') void loadAuditHistory();
   }
 
   function renderFile(name) {
@@ -435,6 +436,51 @@ Install dependencies, then run the development server.
     }
   }
 
+
+  async function loadAuditHistory() {
+    const list = $('#activity-audit-list');
+    if (!list) return;
+    if (!missionConfig) {
+      list.textContent = 'Mission Control is not connected; audit history is unavailable.';
+      return;
+    }
+    try {
+      const result = await missionRequest('/api/audit?limit=100');
+      const badge = $('#audit-chain-status');
+      badge.innerHTML = '<i></i> ' + (result.chain_valid ? 'CHAIN VALID' : 'CHAIN INVALID');
+      badge.style.color = result.chain_valid ? '#85d8b8' : '#ff9ba3';
+      list.replaceChildren();
+      if (!(result.events || []).length) {
+        const empty = document.createElement('div');
+        empty.className = 'event-empty';
+        empty.textContent = 'No Guardian events recorded yet.';
+        list.append(empty);
+        return;
+      }
+      for (const event of result.events) {
+        const row = document.createElement('div');
+        row.className = 'event-row';
+        const mark = document.createElement('span');
+        mark.className = 'event-mark';
+        const content = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = String(event.event_type || 'event').replaceAll('_', ' ').toUpperCase() +
+          ' · ' + String(event.actor || 'ultron');
+        const detail = document.createElement('small');
+        detail.textContent = [
+          event.occurred_at,
+          event.action_id ? 'Action ' + event.action_id : '',
+          JSON.stringify(event.payload || {})
+        ].filter(Boolean).join(' · ');
+        content.append(title, detail);
+        row.append(mark, content);
+        list.append(row);
+      }
+    } catch (error) {
+      list.textContent = 'Could not load audit history: ' + (error.message || 'unknown error');
+    }
+  }
+
   async function connectMissionControl() {
     const host = window.ultronDesktop;
     if (!host || typeof host.getMissionControlConfig !== 'function') {
@@ -467,8 +513,9 @@ Install dependencies, then run the development server.
           const event = JSON.parse(message.data);
           addMissionEvent(event.type, event.payload, event.occurred_at);
           if (event.type === 'approval_requested' || event.type === 'approval_decided' ||
-              event.type === 'action_result' || event.type === 'global_stop') {
+              event.type === 'action_result' || event.type === 'global_stop' || event.type === 'mode_changed') {
             await refreshMissionState();
+            if ($('#page-activity').classList.contains('active')) await loadAuditHistory();
           }
         } catch {}
       });
