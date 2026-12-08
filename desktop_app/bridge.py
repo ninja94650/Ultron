@@ -1,0 +1,183 @@
+"""Private JSON-lines bridge between Electron and the existing ULTRON engine."""
+from __future__ import annotations
+import json, os, sys, threading
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+OUTPUT_LOCK = threading.Lock()
+MAX_LINE = 64 * 1024
+
+def emit(kind: str, payload: dict[str, Any] | None = None) -> None:
+    with OUTPUT_LOCK:
+        sys.stdout.write(json.dumps({"type": kind, "payload": payload or {}}, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+
+class DesktopRuntime:
+    def __init__(self) -> None:
+        from core.config import load_dotenv
+        load_dotenv()
+        os.environ["ULTRON_MAX_SPEND"] = "0"
+        from core.assistant import UltronAssistant
+        from core.chat_llm import ChatLLM
+        from core.model_router import ModelRouter
+        from core.orchestrator import build_ultron_graph
+        from core.scheduler import ReminderScheduler
+        from core.sentinel import Sentinel
+        from memory.store import UltronMemoryStore
+        from tools.screen_vision import analyze_screen
+        from tools.skills_manager import SkillsManager
+        from tools.system_tools import build_tools
+        from tools.workspace_writer import WorkspaceWriter
+
+        self.memory = UltronMemoryStore()
+        self.sentinel = Sentinel(on_alert=lambda a: emit("alert", {"severity": getattr(a, "severity", "info"), "message": getattr(a, "message", "System alert")}))
+        self.scheduler = ReminderScheduler(on_fire=lambda r: emit("reminder", {"text": getattr(r, "text", "Reminder"), "kind": getattr(r, "kind", "reminder")}))
+        self.skills = SkillsManager("skills")
+        self.writer = WorkspaceWriter()
+        self.router = ModelRouter()
+        self.graph = build_ultron_graph(self.router, writer=self.writer, skills_manager=self.skills, memory_store=self.memory, voice_engine=None)
+        self.latest_workspace: Path | None = None
+        self._voice_lock = threading.Lock()
+        self._whisper_model = None
+        self._closed = False
+
+        def inspect_screen(question: str, mode: str, reuse_last: bool) -> dict[str, Any]:
+            return analyze_screen(question=question, mode=mode, reuse_last=reuse_last)
+        def start_mission(request: str, url: str) -> None:
+            threading.Thread(target=self._run_mission, args=(request, url), name="ultron-mission", daemon=True).start()
+
+        self.tools = build_tools(self.memory, self.scheduler, self.sentinel, inspect_screen=inspect_screen,
+                                 start_mission=start_mission, get_latest_workspace=lambda: self.latest_workspace)
+        self.assistant = UltronAssistant(memory=self.memory, tools=self.tools, llm=ChatLLM(), voice=None,
+                                         scheduler=self.scheduler, sentinel=self.sentinel,
+                                         auto_confirm=lambda: False, speak_text_replies=False)
+        self.scheduler.start()
+        self.sentinel.start()
+        emit("ready", {"name":"ULTRON","state":"online","model_policy":"verified-free-cloud-only",
+                       "voice_input":"push-to-talk-local-whisper","desktop_control":"approval-gated-disabled-by-default"})
+
+    def _run_mission(self, request: str, url: str) -> None:
+        emit("mission", {"state":"started","request":request[:180]})
+        try:
+            state = {"request":request,"target_url":url,"project_dir":"",
+                     "skills_context":self.skills.load_skills_context(),
+                     "memory_context":self.memory.format_context_for_prompt(request),
+                     "screen_context":"","include_screen":False,"scout_brief":"","architecture_plan":"",
+                     "code_blueprint":"","security_audit":"","security_scan_summary":"",
+                     "has_blocking_security":False,"security_loop_count":0,
+                     "max_security_loops":int(os.getenv("MAX_SECURITY_LOOPS","2")),
+                     "test_summary":"","client_package":"","written_files":[]}
+            result = self.graph.invoke(state)
+            project = str(result.get("project_dir",""))
+            self.latest_workspace = Path(project) if project else None
+            emit("mission", {"state":"completed","project_dir":project,"written_files":result.get("written_files",[]),
+                             "security_blocking":bool(result.get("has_blocking_security")),
+                             "summary":str(result.get("client_package",""))[:5000]})
+        except Exception as exc:
+            emit("mission", {"state":"failed","error":type(exc).__name__})
+
+    def status(self) -> dict[str, Any]:
+        sample = self.sentinel.snapshot()
+        return {"state":"online","cpu_percent":getattr(sample,"cpu_percent",None),
+                "ram_percent":getattr(sample,"mem_percent",None),"disk_percent":getattr(sample,"disk_percent",None),
+                "sentinel":self.sentinel.enabled,"pending_reminders":len(self.scheduler.pending()),
+                "model_policy":"verified-free-cloud-only","spend_limit":0}
+
+    def handle(self, message: dict[str, Any]) -> None:
+        command, data = message.get("command"), message.get("payload") or {}
+        if not isinstance(data, dict):
+            raise ValueError("payload must be an object")
+        if command == "chat.send":
+            text = str(data.get("text","")).strip()
+            if not text or len(text)>12000: raise ValueError("Message is empty or too long.")
+            reply = self.assistant.handle(text, source="text")
+            emit("chat.reply", {"text":reply.text,"intent":reply.intent,"handled_by":reply.handled_by,
+                                "expects_reply":reply.expects_reply,"silent":reply.silent})
+        elif command == "status.get":
+            emit("status", self.status())
+        elif command == "memory.list":
+            kind = data.get("kind")
+            if kind not in (None,"workspace","tech_stack","security_pattern","user_fact"): raise ValueError("Unsupported memory category.")
+            emit("memory.list", {"items":self.memory.list_memories(kind=kind,limit=100)})
+        elif command == "memory.remember":
+            title, content = str(data.get("title","")).strip()[:200], str(data.get("content","")).strip()[:8000]
+            if not content: raise ValueError("Memory content is required.")
+            item_id = self.memory.add_memory(kind="user_fact",title=title or content[:80],content=content,tags=["desktop"])
+            emit("memory.saved", {"id":item_id})
+        elif command == "memory.delete":
+            item_id = int(data.get("id",0))
+            if item_id<=0: raise ValueError("Invalid memory ID.")
+            emit("memory.deleted", {"id":item_id,"deleted":self.memory.delete_memory(item_id)})
+        elif command == "screen.inspect":
+            if data.get("cloud_consent") is not True:
+                raise PermissionError("Screen analysis requires explicit approval to send a screenshot to a free cloud provider.")
+            question = str(data.get("question","Describe what is visible on my screen."))[:1000]
+            mode = str(data.get("mode","general"))
+            if mode not in ("general","debug","ui","security","read"): mode="general"
+            from tools.screen_vision import analyze_screen
+            result = analyze_screen(question=question,mode=mode,reuse_last=False)
+            emit("screen.result", {"analysis":str(result.get("analysis",""))[:8000],
+                                   "provider":result.get("provider","unknown"),"elapsed_sec":result.get("elapsed_sec")})
+        elif command == "voice.start":
+            self.start_voice_capture()
+        elif command == "sentinel.toggle":
+            self.sentinel.set_enabled(data.get("enabled") is True)
+            emit("status", self.status())
+        elif command == "app.shutdown":
+            self.close()
+        else:
+            raise ValueError("Unsupported desktop command.")
+
+    def start_voice_capture(self) -> None:
+        if not self._voice_lock.acquire(blocking=False): raise RuntimeError("Voice capture is already running.")
+        def capture() -> None:
+            try:
+                import numpy as np
+                import sounddevice as sd
+                from faster_whisper import WhisperModel
+                emit("voice.status", {"state":"listening","message":"Listening for up to 6 seconds…"})
+                audio = sd.rec(int(6*16000),samplerate=16000,channels=1,dtype="float32")
+                sd.wait()
+                if self._whisper_model is None:
+                    self._whisper_model = WhisperModel(os.getenv("ULTRON_WHISPER_MODEL","base"),device="cpu",compute_type="int8")
+                segments,_ = self._whisper_model.transcribe(np.asarray(audio).reshape(-1),vad_filter=True)
+                transcript = " ".join(s.text.strip() for s in segments).strip()
+                if transcript:
+                    emit("voice.transcript", {"text":transcript})
+                    self.handle({"command":"chat.send","payload":{"text":transcript}})
+                else: emit("voice.status", {"state":"idle","message":"I did not catch that. Try again."})
+            except Exception as exc:
+                emit("voice.status", {"state":"error","message":"Voice input unavailable ("+type(exc).__name__+")."})
+            finally: self._voice_lock.release()
+        threading.Thread(target=capture,name="ultron-push-to-talk",daemon=True).start()
+
+    def close(self) -> None:
+        if self._closed: return
+        self._closed=True
+        try:
+            self.tools.shutdown(); self.assistant.shutdown(); self.scheduler.stop(); self.sentinel.stop()
+        finally: emit("shutdown", {"state":"stopped"})
+
+def main() -> None:
+    runtime = None
+    try:
+        runtime = DesktopRuntime()
+        for raw in sys.stdin:
+            if len(raw.encode("utf-8",errors="ignore"))>MAX_LINE:
+                emit("error", {"message":"Request exceeds the allowed size."}); continue
+            try:
+                msg=json.loads(raw)
+                if not isinstance(msg,dict): raise ValueError("Request must be an object.")
+                runtime.handle(msg)
+            except Exception as exc:
+                emit("error", {"message":str(exc)[:500],"kind":type(exc).__name__})
+    except Exception as exc:
+        emit("fatal", {"message":"ULTRON engine failed to start ("+type(exc).__name__+")."})
+    finally:
+        if runtime is not None: runtime.close()
+
+if __name__ == "__main__":
+    main()
