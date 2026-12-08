@@ -8,8 +8,9 @@ and Guardian Core Emergency Stop / Privacy Shutdown controls.
 from __future__ import annotations
 
 import json
+import ipaddress
+import math
 import secrets
-import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
@@ -93,6 +94,7 @@ _HOLO_HTML = """<!DOCTYPE html>
 const COLORS = { idle:'#00f0ff', listening:'#22c55e', thinking:'#a78bfa', planning:'#a78bfa', executing:'#14b8a6', speaking:'#00f0ff', warning:'#f59e0b', critical:'#ef4444', alert:'#ef4444' };
 let telemetry = { state: 'idle', cpu_percent: null, ram_percent: null, disk_free_gb: null, active_tasks: 0, loaded_models: 0, mic_muted: false, sentinel: true };
 let activeView = 'home';
+const apiToken = __ULTRON_API_TOKEN__;
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let phase = 0;
 
@@ -116,7 +118,7 @@ function renderPanels() {
 
 async function poll() {
   try {
-    const r = await fetch('/api/telemetry');
+    const r = await fetch('/api/telemetry', { headers: {'X-Ultron-Token': apiToken} });
     if (r.ok) telemetry = await r.json();
     document.getElementById('state-pill').textContent = 'STATE: ' + (telemetry.state || 'idle').toUpperCase();
     renderPanels();
@@ -124,7 +126,7 @@ async function poll() {
 }
 
 async function postAction(action) {
-  await fetch('/api/action', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action}) });
+  await fetch('/api/action', { method: 'POST', headers: {'Content-Type': 'application/json', 'X-Ultron-Token': apiToken}, body: JSON.stringify({action}) });
   poll();
 }
 
@@ -160,8 +162,34 @@ drawCore();
 """
 
 
+def _public_telemetry(raw: dict[str, Any]) -> dict[str, Any]:
+    """Return only bounded primitive telemetry safe to render in the browser UI."""
+    states = {"idle", "listening", "thinking", "planning", "executing", "speaking", "warning", "critical", "alert"}
+    state = raw.get("state")
+    result: dict[str, Any] = {"state": state if isinstance(state, str) and state in states else "idle"}
+    bounds = {"cpu_percent": (0.0, 100.0), "ram_percent": (0.0, 100.0), "disk_free_gb": (0.0, 10**9)}
+    for key, (low, high) in bounds.items():
+        value = raw.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            try:
+                numeric = float(value)
+            except (OverflowError, ValueError):
+                continue
+            if math.isfinite(numeric) and low <= numeric <= high:
+                result[key] = numeric
+    for key in ("active_tasks", "loaded_models"):
+        value = raw.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 1_000_000:
+            result[key] = value
+    for key in ("mic_muted", "sentinel"):
+        value = raw.get(key)
+        if isinstance(value, bool):
+            result[key] = value
+    return result
+
+
 class HolographicWebServer:
-    """Optional localhost HTTP server for the HTML5/Canvas Holographic Command Center."""
+    """Loopback-only HTTP server for the HTML5/Canvas Holographic Command Center."""
 
     def __init__(
         self,
@@ -170,6 +198,12 @@ class HolographicWebServer:
         host: str = "127.0.0.1",
         port: int = 0,
     ) -> None:
+        try:
+            bind_ip = ipaddress.ip_address(host)
+        except ValueError as exc:
+            raise ValueError("HolographicWebServer host must be a numeric IPv4 loopback address.") from exc
+        if bind_ip.version != 4 or not bind_ip.is_loopback:
+            raise ValueError("HolographicWebServer only supports IPv4 loopback addresses; LAN exposure is disabled.")
         self.get_telemetry = get_telemetry
         self.on_action = on_action
         self._server: ThreadingHTTPServer | None = None
@@ -179,13 +213,8 @@ class HolographicWebServer:
         self._pair_token = secrets.token_urlsafe(16)
 
     def pairing_info(self) -> dict[str, Any]:
-        try:
-            lan_ip = socket.gethostbyname(socket.gethostname())
-        except Exception:
-            lan_ip = self.host
         return {
-            "url": f"http://{self.host}:{self.port}/?token={self._pair_token}",
-            "lan_hint": f"http://{lan_ip}:{self.port}/?token={self._pair_token}",
+            "url": f"http://{self.host}:{self.port}/",
             "token": self._pair_token,
         }
 
@@ -195,48 +224,105 @@ class HolographicWebServer:
         parent = self
 
         class Handler(BaseHTTPRequestHandler):
+            def setup(self) -> None:
+                super().setup()
+                self.connection.settimeout(5)
+
             def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
                 return
 
-            def do_GET(self) -> None:  # noqa: N802
-                if self.path == "/api/telemetry":
-                    payload = json.dumps(parent.get_telemetry()).encode("utf-8")
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Content-Length", str(len(payload)))
-                    self.end_headers()
-                    self.wfile.write(payload)
-                    return
-                if self.path == "/api/pair":
-                    payload = json.dumps(parent.pairing_info()).encode("utf-8")
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Content-Length", str(len(payload)))
-                    self.end_headers()
-                    self.wfile.write(payload)
-                    return
-                body = _HOLO_HTML.encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
+            def _send(self, status: int, content_type: str, body: bytes) -> None:
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header(
+                    "Content-Security-Policy",
+                    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                    "connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+                )
                 self.end_headers()
                 self.wfile.write(body)
 
-            def do_POST(self) -> None:  # noqa: N802
-                if self.path == "/api/action":
-                    length = int(self.headers.get("Content-Length", "0"))
-                    raw = self.rfile.read(min(length, 4096)).decode("utf-8", errors="ignore")
-                    data = json.loads(raw) if raw else {}
-                    res = parent.on_action(str(data.get("action", ""))) if parent.on_action else {"ok": False}
-                    payload = json.dumps(res).encode("utf-8")
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Content-Length", str(len(payload)))
-                    self.end_headers()
-                    self.wfile.write(payload)
+            def _expected_host(self) -> str:
+                host = f"[{parent.host}]" if ":" in parent.host else parent.host
+                return f"{host}:{parent.port}"
+
+            def _same_origin(self) -> bool:
+                expected_host = self._expected_host()
+                origin = self.headers.get("Origin", "")
+                return self.headers.get("Host", "").lower() == expected_host.lower() and (
+                    not origin or origin == f"http://{expected_host}"
+                )
+
+            def _authorized_api_request(self, require_origin: bool = False) -> bool:
+                origin = self.headers.get("Origin", "")
+                return (
+                    self._same_origin()
+                    and (not require_origin or origin == f"http://{self._expected_host()}")
+                    and secrets.compare_digest(self.headers.get("X-Ultron-Token", ""), parent._pair_token)
+                )
+
+            def _send_error(self, status: int, message: str) -> None:
+                self._send(status, "application/json; charset=utf-8", json.dumps({"error": message}).encode("utf-8"))
+
+            def do_GET(self) -> None:  # noqa: N802
+                if not self._same_origin():
+                    self._send_error(421, "Invalid local host or origin.")
                     return
-                self.send_response(404)
-                self.end_headers()
+                path = self.path.split("?", 1)[0]
+                if path == "/api/telemetry":
+                    if not self._authorized_api_request():
+                        self._send_error(403, "Permission denied.")
+                        return
+                    payload = json.dumps(_public_telemetry(parent.get_telemetry())).encode("utf-8")
+                    self._send(200, "application/json; charset=utf-8", payload)
+                    return
+                if path == "/api/pair":
+                    payload = json.dumps(parent.pairing_info()).encode("utf-8")
+                    self._send(200, "application/json; charset=utf-8", payload)
+                    return
+                if path != "/":
+                    self._send_error(404, "Not found.")
+                    return
+                body = _HOLO_HTML.replace("__ULTRON_API_TOKEN__", json.dumps(parent._pair_token)).encode("utf-8")
+                self._send(200, "text/html; charset=utf-8", body)
+
+            def do_POST(self) -> None:  # noqa: N802
+                if not self._same_origin():
+                    self._send_error(421, "Invalid local host or origin.")
+                    return
+                if self.path.split("?", 1)[0] != "/api/action":
+                    self._send_error(404, "Not found.")
+                    return
+                if not self._authorized_api_request(require_origin=True):
+                    self._send_error(403, "Permission denied.")
+                    return
+                if self.headers.get_content_type() != "application/json":
+                    self._send_error(415, "Expected application/json.")
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "-1"))
+                except ValueError:
+                    length = -1
+                if length < 0 or length > 4096:
+                    self._send_error(413, "Invalid request size.")
+                    return
+                try:
+                    data = json.loads(self.rfile.read(length).decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    self._send_error(400, "Invalid JSON.")
+                    return
+                action = data.get("action") if isinstance(data, dict) else None
+                if action not in {"privacy", "emergency_stop"}:
+                    self._send_error(400, "Unknown action.")
+                    return
+                res = parent.on_action(action) if parent.on_action else {"ok": False}
+                payload = json.dumps(res).encode("utf-8")
+                self._send(200, "application/json; charset=utf-8", payload)
 
         self._server = ThreadingHTTPServer((self.host, self.port), Handler)
         self.port = int(self._server.server_address[1])

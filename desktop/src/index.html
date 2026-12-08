@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ULTRON Desktop</title>
+<style>
+  body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #040914; color: #e2e8f0; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 18px; letter-spacing: 0.16em; color: #00f0ff; }
+  .card { background: rgba(10, 22, 42, 0.85); border: 1px solid rgba(0, 240, 255, 0.28); border-radius: 10px; padding: 14px; margin-top: 14px; }
+  .label { font-size: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.08em; }
+  .val { font-size: 15px; margin-top: 4px; color: #7dd3fc; }
+  .row { display: flex; gap: 10px; margin-top: 16px; }
+  button { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid rgba(0, 240, 255, 0.35); background: rgba(0, 240, 255, 0.14); color: #00f0ff; font-weight: 600; cursor: pointer; }
+</style>
+</head>
+<body>
+  <h1>U L T R O N // DESKTOP</h1>
+  <div class="card">
+    <div class="label">Assistant Engine</div>
+    <div class="val" id="engine-state">Starting…</div>
+  </div>
+  <div class="card">
+    <div class="label">Auto-Updater</div>
+    <div class="val" id="update-state">Checking…</div>
+  </div>
+  <div class="row">
+    <button onclick="window.ultronDesktop.restartEngine()">Restart ULTRON</button>
+    <button onclick="window.ultronDesktop.checkUpdates()">Check for Updates</button>
+  </div>
+<script>
+  function render(data) {
+    if (data.engine) document.getElementById('engine-state').textContent = data.engine.toUpperCase();
+    if (data.updater) document.getElementById('update-state').textContent = data.updater.message || data.updater.state;
+  }
+  window.ultronDesktop.getStatus().then(render);
+  window.ultronDesktop.onEngineStatus((d) => render({ engine: d.state }));
+  window.ultronDesktop.onUpdateStatus((u) => render({ updater: u }));
+</script>
+</body>
+</html>

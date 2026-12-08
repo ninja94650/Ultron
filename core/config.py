@@ -12,12 +12,15 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 def load_dotenv(path: Path | None = None) -> int:
-    """Load ``KEY=VALUE`` lines from a ``.env`` file. Never overrides variables already set.
+    """Load ``KEY=VALUE`` lines from a local env file. Never overrides existing variables.
 
     Supports ``#`` comments (full-line and trailing), optional ``export`` prefixes and quoted values.
     Returns the number of variables loaded.
     """
-    env_path = path or PROJECT_ROOT / ".env"
+    configured = os.getenv("ULTRON_ENV_FILE", "").strip()
+    private_env = Path.home() / ".ultron.env"
+    default_env = private_env if private_env.is_file() else PROJECT_ROOT / ".env"
+    env_path = path or (Path(configured).expanduser() if configured else default_env)
     if not env_path.is_file():
         return 0
 
@@ -46,9 +49,9 @@ def env_bool(name: str, default: bool) -> bool:
 
 
 def data_dir() -> Path:
-    """Directory for databases and runtime state (``ULTRON_DATA_DIR`` or ``./data``)."""
+    """Directory for databases and runtime state (``ULTRON_DATA_DIR`` or ~/.ultron/data)."""
     raw = os.getenv("ULTRON_DATA_DIR", "").strip()
-    path = Path(raw).expanduser() if raw else PROJECT_ROOT / "data"
+    path = Path(raw).expanduser() if raw else Path.home() / ".ultron" / "data"
     path.mkdir(parents=True, exist_ok=True)
     return path
 

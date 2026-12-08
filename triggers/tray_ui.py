@@ -61,8 +61,12 @@ class UltronDesktopUI:
         on_briefing: Callable[[], None] | None = None,
         on_toggle_sentinel: Callable[[bool], None] | None = None,
         on_toggle_mute_mic: Callable[[bool], None] | None = None,
+        on_toggle_live_voice: Callable[[], None] | None = None,
+        is_live_voice_active: Callable[[], bool] | None = None,
         get_telemetry: Callable[[], dict[str, Any]] | None = None,
         on_emergency_stop: Callable[[], None] | None = None,
+        on_pair_phone: Callable[[], dict[str, Any]] | None = None,
+        on_revoke_phones: Callable[[], int] | None = None,
     ) -> None:
         self.on_submit_mission = on_submit_mission
         self.on_sync_skills = on_sync_skills
@@ -80,19 +84,21 @@ class UltronDesktopUI:
         self.on_briefing = on_briefing
         self.on_toggle_sentinel = on_toggle_sentinel
         self.on_toggle_mute_mic = on_toggle_mute_mic
+        self.on_toggle_live_voice = on_toggle_live_voice
+        self.is_live_voice_active = is_live_voice_active or (lambda: False)
         self.get_telemetry = get_telemetry
         self.on_emergency_stop = on_emergency_stop
+        self.on_pair_phone = on_pair_phone
+        self.on_revoke_phones = on_revoke_phones
 
         self._ui_queue: queue.Queue[tuple[str, Any]] = queue.Queue()
         self._tray: pystray.Icon | None = None
         self._root: tk.Tk | None = None
         self._req_entry: tk.Entry | None = None
         self._status_var: tk.StringVar | None = None
-        self._auto_run_var: tk.BooleanVar | None = None
         self._run_handler: Callable[[], None] | None = None
         self._url_entry: tk.Entry | None = None
         self._hud: AssistantHUD | None = None
-        self._auto_run_flag = False  # thread-safe mirror of the Tk checkbox
         self._mission_busy = False
 
     # ---- thread-safe entry points (callable from any thread) -------------------------------
@@ -112,6 +118,9 @@ class UltronDesktopUI:
     def hud_message(self, role: str, text: str) -> None:
         self._ui_queue.put(("HUD_MSG", (role, text)))
 
+    def hud_approval(self, action: str | None) -> None:
+        self._ui_queue.put(("HUD_APPROVAL", action or ""))
+
     def hud_state(self, state: str) -> None:
         self._ui_queue.put(("HUD_STATE", state))
 
@@ -119,7 +128,8 @@ class UltronDesktopUI:
         self._ui_queue.put(("HUD_SENTINEL", enabled))
 
     def auto_run_enabled(self) -> bool:
-        return self._auto_run_flag
+        # Kept for callers from older builds; risky actions now require one-shot approval.
+        return False
 
     def start_mission(self, request_text: str, target_url: str = "") -> None:
         """Fill the request form and launch the pipeline (used by the voice assistant)."""
@@ -137,6 +147,22 @@ class UltronDesktopUI:
     def set_status(self, status: str) -> None:
         self._ui_queue.put(("STATUS", status))
 
+    def _toggle_live_voice(self) -> None:
+        if self.on_toggle_live_voice is None:
+            return
+        if self.is_live_voice_active():
+            self.on_toggle_live_voice()
+            return
+        approved = messagebox.askyesno(
+            "Start Gemini Live?",
+            "While Live mode is on, ULTRON streams microphone audio to Google Gemini for real-time conversation. "
+            "Google says data sent on the Gemini API free tier may be used to improve its products. "
+            "ULTRON will not send saved memories or screen captures in this mode. Start Live voice?",
+            parent=self._hud._win if self._hud is not None else self._root,
+        )
+        if approved:
+            self.on_toggle_live_voice()
+
     def notify(self, title: str, message: str) -> None:
         if self._tray is not None:
             try:
@@ -144,6 +170,76 @@ class UltronDesktopUI:
             except Exception:
                 pass
         self._ui_queue.put(("INFO", f"{title}\n\n{message}"))
+
+    def _trigger_revoke_phones(self) -> None:
+        if self.on_revoke_phones is None:
+            self.set_status("Remote phone access is not enabled.")
+            return
+        count = self.on_revoke_phones()
+        self.set_status(f"Disconnected {count} paired phone(s).")
+        self.notify("ULTRON Remote", f"Disconnected {count} paired phone(s).")
+
+    def _show_pair_phone_modal(self) -> None:
+        if self._root is None:
+            return
+        if self.on_pair_phone is None:
+            messagebox.showinfo(
+                "Pair Phone (Remote PWA)",
+                "Remote phone access is currently disabled.\n\n"
+                "Set ULTRON_REMOTE_ENABLED=true in your .env (or start with --remote) to enable it.",
+                parent=self._root,
+            )
+            return
+
+        info = self.on_pair_phone()
+        win = tk.Toplevel(self._root)
+        win.title("ULTRON — Pair Phone (Private Remote PWA)")
+        win.geometry("520x320")
+        win.transient(self._root)
+
+        tk.Label(win, text="One-Time Phone Pairing", font=("Segoe UI", 12, "bold")).pack(
+            anchor="w", padx=16, pady=(14, 4)
+        )
+        tk.Label(
+            win,
+            text=f"Expires in {info.get('expires_in_sec', 180)}s. Keep this code private.",
+            font=("Segoe UI", 9, "italic"),
+        ).pack(anchor="w", padx=16, pady=(0, 8))
+
+        code_val = str(info.get("code", ""))
+        tk.Label(win, text=f"Pairing Code:  {code_val}", font=("Consolas", 16, "bold"), fg="#0f766e").pack(
+            anchor="w", padx=16, pady=(4, 8)
+        )
+
+        urls = info.get("urls") or []
+        urls_text = "\n".join(urls) if urls else "No reachable URL detected"
+        tk.Label(win, text="Open on your phone (same Wi-Fi / Tailscale / VPN):", font=("Segoe UI", 9, "bold")).pack(
+            anchor="w", padx=16
+        )
+        url_box = tk.Text(win, height=3, font=("Consolas", 9), wrap="word")
+        url_box.pack(fill="x", padx=16, pady=(4, 8))
+        url_box.insert("1.0", urls_text)
+        url_box.configure(state="disabled")
+
+        tk.Label(
+            win,
+            text="Note: On first visit, accept the self-signed HTTPS certificate, then tap 'Add to Home Screen' to install the PWA.",
+            font=("Segoe UI", 8),
+            wraplength=480,
+            justify="left",
+        ).pack(anchor="w", padx=16, pady=(0, 10))
+
+        btn_row = tk.Frame(win)
+        btn_row.pack(fill="x", padx=16, pady=(0, 12))
+
+        def _copy_link() -> None:
+            link = str(info.get("pair_link") or (urls[0] if urls else ""))
+            win.clipboard_clear()
+            win.clipboard_append(link)
+            self.set_status("Copied phone pairing link to clipboard.")
+
+        tk.Button(btn_row, text="Copy Pairing Link", command=_copy_link, font=("Segoe UI", 9, "bold")).pack(side="left")
+        tk.Button(btn_row, text="Close", command=win.destroy, font=("Segoe UI", 9)).pack(side="right")
 
     def _custom_presets_path(self) -> Path:
         root_dir = Path(__file__).resolve().parent.parent
@@ -1000,14 +1096,6 @@ class UltronDesktopUI:
         root.withdraw()
         self._root = root
 
-        auto_run_var = tk.BooleanVar(root, value=False)
-        self._auto_run_var = auto_run_var
-
-        def _mirror_auto_run(*_a: Any) -> None:
-            self._auto_run_flag = bool(auto_run_var.get())
-
-        auto_run_var.trace_add("write", _mirror_auto_run)
-
         def _hud_send(text: str) -> None:
             if self.on_hud_message is not None:
                 self.on_hud_message(text)
@@ -1020,6 +1108,7 @@ class UltronDesktopUI:
             on_briefing=self.on_briefing,
             on_toggle_sentinel=self.on_toggle_sentinel,
             on_toggle_mute_mic=self.on_toggle_mute_mic,
+            on_toggle_live_voice=self._toggle_live_voice if self.on_toggle_live_voice is not None else None,
             on_emergency_stop=self.on_emergency_stop,
             get_telemetry=self.get_telemetry,
         )
@@ -1103,11 +1192,10 @@ class UltronDesktopUI:
         controls_row = tk.Frame(root)
         controls_row.pack(fill="x", padx=12, pady=(0, 10))
 
-        tk.Checkbutton(
+        tk.Label(
             controls_row,
-            text="Auto-run after voice",
-            variable=auto_run_var,
-            font=("Segoe UI", 9),
+            text="Risky actions require one-time approval",
+            font=("Segoe UI", 9, "italic"),
         ).pack(side="left")
 
         tk.Button(
@@ -1168,6 +1256,9 @@ class UltronDesktopUI:
                 elif kind == "HUD_MSG":
                     if self._hud is not None:
                         self._hud.add_message(payload[0], payload[1])
+                elif kind == "HUD_APPROVAL":
+                    if self._hud is not None:
+                        self._hud.set_approval(payload or None)
                 elif kind == "HUD_STATE":
                     if self._hud is not None:
                         self._hud.set_state(payload)
@@ -1190,13 +1281,13 @@ class UltronDesktopUI:
                     self._show_preference_modal()
                 elif kind == "OPEN_MEMORIES_DIALOG":
                     self._show_memories_modal()
+                elif kind == "OPEN_PAIR_DIALOG":
+                    self._show_pair_phone_modal()
                 elif kind == "SET_REQUEST" and self._req_entry is not None:
                     self._open_prompt_window()
                     cleaned = payload.strip()
                     self._req_entry.delete(0, tk.END)
                     self._req_entry.insert(0, cleaned)
-                    if cleaned and self._auto_run_var is not None and self._auto_run_var.get() and self._run_handler:
-                        self._run_handler()
                 elif kind == "STATUS" and self._status_var is not None:
                     self._status_var.set(payload)
                 elif kind == "INFO":
@@ -1215,6 +1306,8 @@ class UltronDesktopUI:
         menu = pystray.Menu(
             pystray.MenuItem("Open Assistant HUD", lambda icon, item: self.show_hud(), default=True),
             pystray.MenuItem("Open Mission Control", lambda icon, item: self._ui_queue.put(("OPEN_WINDOW", ""))),
+            pystray.MenuItem("Pair Phone (Remote PWA)", lambda icon, item: self._ui_queue.put(("OPEN_PAIR_DIALOG", ""))),
+            pystray.MenuItem("Disconnect All Phones", lambda icon, item: self._trigger_revoke_phones()),
             pystray.MenuItem(
                 "Morning Briefing",
                 lambda icon, item: self.on_briefing() if self.on_briefing else None,

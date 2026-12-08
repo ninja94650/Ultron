@@ -160,13 +160,28 @@ class AssistantTests(unittest.TestCase):
         r = a.handle("no thanks", "voice"); self.assertEqual(missions, [])
         a.handle("build me a booking app with login", "voice")
         a.handle("yes go ahead", "voice"); self.assertEqual(len(missions), 1)
-    def test_typed_and_autorun_missions_skip_confirmation(self):
-        a, *_rest = make_assistant(); a.handle("create a REST api for invoices", "text"); self.assertEqual(len(_rest[3]), 1)
-        a, *_rest = make_assistant(auto=True); a.handle("create a REST api for invoices", "voice"); self.assertEqual(len(_rest[3]), 1)
+    def test_typed_and_autorun_missions_require_confirmation(self):
+        a, *_rest = make_assistant()
+        r = a.handle("create a REST api for invoices", "text")
+        self.assertTrue(r.expects_reply); self.assertEqual(_rest[3], [])
+        a.handle("yes", "text"); self.assertEqual(len(_rest[3]), 1)
+        a, *_rest = make_assistant(auto=True)
+        r = a.handle("create a REST api for invoices", "voice")
+        self.assertTrue(r.expects_reply); self.assertEqual(_rest[3], [])
+        a.handle("yes", "voice"); self.assertEqual(len(_rest[3]), 1)
+    def test_open_app_requires_one_shot_confirmation(self):
+        a, *_ = make_assistant()
+        r = a.handle("open calculator", "text")
+        self.assertTrue(r.expects_reply)
+        self.assertEqual(r.intent, "open_app")
+        self.assertIn("open_app", r.approval_action)
+        self.assertIn("Standing down", a.handle("no", "text").text)
     def test_empty_mission_asks_then_confirms(self):
         a, mem, sched, voice, missions, _ = make_assistant()
         self.assertTrue(a.handle("start a mission", "text").expects_reply)
-        a.handle("a todo saas with auth", "text"); self.assertEqual(missions[0][0], "a todo saas with auth")
+        r = a.handle("a todo saas with auth", "text")
+        self.assertTrue(r.expects_reply); self.assertEqual(missions, [])
+        a.handle("yes", "text"); self.assertEqual(missions[0][0], "a todo saas with auth")
     def test_remember_recall_forget_confirm(self):
         a, mem, *_ = make_assistant()
         a.handle("remember that my demo is on friday"); self.assertEqual(len(mem.list_memories("user_fact")), 1)

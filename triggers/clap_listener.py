@@ -249,12 +249,14 @@ class DoubleClapListener:
         on_status: Callable[[str], None] | None = None,
         is_speaking: Callable[[], bool] | None = None,
         on_listening_changed: Callable[[bool], None] | None = None,
+        on_live_audio: Callable[[np.ndarray], None] | None = None,
     ) -> None:
         self.on_double_clap = on_double_clap
         self.on_transcript = on_transcript
         self.on_status = on_status
         self.is_speaking = is_speaking or (lambda: False)
         self.on_listening_changed = on_listening_changed
+        self.on_live_audio = on_live_audio
 
         self.sample_rate = int(os.getenv("CLAP_SAMPLE_RATE", "16000"))
         self.cooldown = float(os.getenv("CLAP_COOLDOWN_SEC", "2.0"))
@@ -346,6 +348,19 @@ class DoubleClapListener:
         self._wake_seg.reset()
         self._emit_status("Microphone paused." if paused else "Microphone active.")
 
+    def set_live_mode(self, enabled: bool) -> bool:
+        """Route the existing microphone stream to an explicitly started live session."""
+        if enabled:
+            if self._paused or not self.voice_enabled or self._mode != "idle":
+                return False
+            self._segmenter.reset()
+            self._mode = "live"
+            return True
+        if self._mode == "live":
+            self._mode = "idle"
+            self._segmenter.reset()
+        return True
+
     # ----------------------------------------------------- public triggers --
     def listen_once(self, start_timeout: float | None = None, announce_timeout: bool = True) -> bool:
         """Start capturing one voice command right now (push-to-talk). False if busy/paused."""
@@ -367,6 +382,11 @@ class DoubleClapListener:
             return
         block = np.array(indata[:, 0] if getattr(indata, "ndim", 1) > 1 else indata, dtype=np.float32, copy=True)
         mode = self._mode
+
+        if mode == "live":
+            if self.on_live_audio is not None:
+                self.on_live_audio(block)
+            return
 
         if mode == "recording":
             event = self._segmenter.feed(block)

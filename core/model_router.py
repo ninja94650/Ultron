@@ -73,6 +73,11 @@ class ModelRouter:
         self.ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434").strip()
         self.cloud_key = os.getenv("CLOUD_API_KEY", "").strip()
         self.cloud_url = os.getenv("CLOUD_BASE_URL", "https://api.openai.com/v1").strip()
+        self.groq_key = os.getenv("GROQ_API_KEY", "").strip()
+        self.groq_url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").strip()
+        self.allow_provider_failover = os.getenv("ULTRON_ALLOW_PROVIDER_FAILOVER", "false").strip().lower() in (
+            "1", "true", "yes", "on"
+        )
         self.timeout = float(os.getenv("ULTRON_MODEL_TIMEOUT_SEC", "60"))
 
         self.models = {
@@ -82,6 +87,7 @@ class ModelRouter:
             "vision": os.getenv("OLLAMA_VISION_MODEL", "qwen2.5vl:7b").strip(),
             "cloud_fast": os.getenv("CLOUD_FAST_MODEL", os.getenv("CLOUD_CHAT_MODEL", "gpt-4o-mini")).strip(),
             "cloud_reasoning": os.getenv("CLOUD_REASONING_MODEL", os.getenv("CLOUD_CHAT_MODEL", "gpt-4o-mini")).strip(),
+            "groq_chat": os.getenv("GROQ_CHAT_MODEL", "openai/gpt-oss-20b").strip(),
         }
         self._down_until: dict[str, float] = {}
         self._ollama_installed_cache: list[str] | None = None
@@ -116,6 +122,14 @@ class ModelRouter:
         if self.provider_pref in ("auto", "cloud") and OpenAI is not None and self.cloud_key:
             if self._down_until.get("cloud", 0.0) <= now:
                 providers.append("cloud")
+        if (
+            self.provider_pref in ("auto", "cloud")
+            and OpenAI is not None
+            and self.groq_key
+            and (not self.cloud_key or self.allow_provider_failover)
+        ):
+            if self._down_until.get("groq", 0.0) <= now:
+                providers.append("groq")
         return providers
 
     def detect_capabilities(self, provider: str, model: str, level: IntelligenceLevel, *, vision: bool = False) -> ModelCapabilities:
@@ -173,8 +187,10 @@ class ModelRouter:
         provider = providers[0]
         if provider == "ollama":
             model = self.models["vision"] if needs_vision else self.models[chosen_level]
-        else:
+        elif provider == "cloud":
             model = self.models["cloud_reasoning"] if chosen_level >= IntelligenceLevel.REASONING else self.models["cloud_fast"]
+        else:
+            model = self.models["groq_chat"]
 
         caps = self.detect_capabilities(provider, model, chosen_level, vision=needs_vision)
         return RouteDecision(chosen_level, provider, model, caps, f"Level {int(chosen_level)} via {provider}:{model}")
@@ -210,6 +226,8 @@ class ModelRouter:
             client = OllamaClient(host=self.ollama_host, timeout=self.timeout)
         elif provider == "cloud" and OpenAI is not None and self.cloud_key:
             client = OpenAI(api_key=self.cloud_key, base_url=self.cloud_url, timeout=self.timeout)
+        elif provider == "groq" and OpenAI is not None and self.groq_key:
+            client = OpenAI(api_key=self.groq_key, base_url=self.groq_url, timeout=self.timeout)
         else:
             return None
         load_ms = (time.perf_counter() - t0) * 1000
@@ -241,7 +259,12 @@ class ModelRouter:
 
         errors: list[str] = []
         for provider in self._available_providers():
-            model = self.models[decision.level] if provider == "ollama" else self.models["cloud_reasoning"]
+            if provider == "ollama":
+                model = self.models[decision.level]
+            elif provider == "cloud":
+                model = self.models["cloud_reasoning"]
+            else:
+                model = self.models["groq_chat"]
             client = self._get_session(provider)
             if client is None:
                 continue

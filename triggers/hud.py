@@ -82,16 +82,19 @@ class AssistantHUD:
         on_briefing: Callable[[], None] | None = None,
         on_toggle_sentinel: Callable[[bool], None] | None = None,
         on_toggle_mute_mic: Callable[[bool], None] | None = None,
+        on_toggle_live_voice: Callable[[], None] | None = None,
         on_emergency_stop: Callable[[], None] | None = None,
         get_telemetry: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
         self._root = root
         self._on_send = on_send
+        self._approval_action = ""
         self._on_mic = on_mic
         self._on_silence = on_silence
         self._on_briefing = on_briefing
         self._on_toggle_sentinel = on_toggle_sentinel
         self._on_toggle_mute_mic = on_toggle_mute_mic
+        self._on_toggle_live_voice = on_toggle_live_voice
         self._on_emergency_stop = on_emergency_stop
         self._get_telemetry = get_telemetry
 
@@ -178,6 +181,19 @@ class AssistantHUD:
         self._entry.bind("<Return>", lambda _e: self._send())
         self._btn(entry_row, "Transmit", self._send, bg="#0c4a6e", fg=CYAN).pack(side="left", padx=(6, 0))
 
+        # One-shot approval controls are shown only for a specific pending risky action.
+        self._approval_frame = tk.Frame(win, bg="#241b08", highlightbackground=AMBER, highlightthickness=1)
+        self._approval_var = tk.StringVar(win, value="")
+        self._approval_label = tk.Label(
+            self._approval_frame, textvariable=self._approval_var, bg="#241b08", fg="#fde68a",
+            font=("Consolas", 9, "bold"), justify="left", wraplength=520,
+        )
+        self._approval_label.pack(side="left", fill="x", expand=True, padx=10, pady=7)
+        self._approve_button = self._btn(self._approval_frame, "Allow Once", self._approve_action, bg="#14532d", fg="#bbf7d0")
+        self._approve_button.pack(side="right", padx=5, pady=4)
+        self._deny_button = self._btn(self._approval_frame, "Deny", self._deny_action, bg="#450a0a", fg="#fecaca")
+        self._deny_button.pack(side="right", padx=5, pady=4)
+
         row = tk.Frame(win, bg=BG)
         row.pack(fill="x", padx=10, pady=(2, 10))
         if on_mic is not None:
@@ -186,6 +202,10 @@ class AssistantHUD:
             self._btn(row, "Silence", on_silence).pack(side="left", padx=(6, 0))
         if on_briefing is not None:
             self._btn(row, "Briefing", on_briefing).pack(side="left", padx=(6, 0))
+        if on_toggle_live_voice is not None:
+            self._btn(row, "Gemini Live (mic → Google)", on_toggle_live_voice, bg="#123047", fg=CYAN).pack(
+                side="left", padx=(6, 0)
+            )
 
         self._sentinel_var = tk.BooleanVar(win, value=True)
         if on_toggle_sentinel is not None:
@@ -327,6 +347,30 @@ class AssistantHUD:
             self._log.delete("1.0", f"{lines - self.MAX_LINES}.0")
         self._log.configure(state="disabled")
         self._log.see(tk.END)
+
+    def set_approval(self, action: str | None) -> None:
+        """Show or clear the one-shot permission card for a pending action."""
+        self._approval_action = (action or "").strip()
+        if not self._approval_action:
+            self._approval_frame.pack_forget()
+            return
+        self._approval_var.set(f"PERMISSION REQUIRED — {self._approval_action[:320]}")
+        self._approve_button.configure(state="normal", text="Allow Once")
+        self._deny_button.configure(state="normal")
+        self._approval_frame.pack(fill="x", padx=10, pady=(0, 4))
+
+    def _submit_approval(self, response: str) -> None:
+        if not self._approval_action:
+            return
+        self._approve_button.configure(state="disabled", text="Waiting…")
+        self._deny_button.configure(state="disabled")
+        self._on_send(response)
+
+    def _approve_action(self) -> None:
+        self._submit_approval("yes")
+
+    def _deny_action(self) -> None:
+        self._submit_approval("no")
 
     def set_state(self, state: str) -> None:
         if state not in _STATE_COLORS:

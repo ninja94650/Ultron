@@ -50,6 +50,14 @@ class ConfigTests(unittest.TestCase):
     def test_missing_file_is_fine(self):
         self.assertEqual(load_dotenv(self.dir / "nope.env"), 0)
 
+    def test_private_env_file_can_be_selected_without_printing_values(self):
+        p = self._env("ULTRON_TEST_PRIVATE=loaded\n")
+        self.keys += ["ULTRON_TEST_PRIVATE", "ULTRON_ENV_FILE"]
+        os.environ.pop("ULTRON_TEST_PRIVATE", None)
+        os.environ["ULTRON_ENV_FILE"] = str(p)
+        self.assertEqual(load_dotenv(), 1)
+        self.assertEqual(os.environ["ULTRON_TEST_PRIVATE"], "loaded")
+
     def test_data_path_respects_override(self):
         old = os.environ.get("ULTRON_DATA_DIR")
         os.environ["ULTRON_DATA_DIR"] = str(self.dir / "data")
@@ -60,6 +68,18 @@ class ConfigTests(unittest.TestCase):
             if old is None:
                 os.environ.pop("ULTRON_DATA_DIR", None)
             else:
+                os.environ["ULTRON_DATA_DIR"] = old
+
+    def test_default_data_path_is_in_user_profile(self):
+        from unittest.mock import patch
+
+        old = os.environ.pop("ULTRON_DATA_DIR", None)
+        try:
+            with patch("core.config.Path.home", return_value=self.dir):
+                path = Path(data_path("x.sqlite3"))
+            self.assertEqual(path.parent, self.dir / ".ultron" / "data")
+        finally:
+            if old is not None:
                 os.environ["ULTRON_DATA_DIR"] = old
 
     def test_env_bool(self):

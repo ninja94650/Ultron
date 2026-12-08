@@ -9,9 +9,8 @@ Pipeline for every utterance
 
 Safety
 ------
-* Risky tools (start_mission, forget) need an explicit yes: always for voice unless the UI's
-  auto-run is on, and ALWAYS once the model has read untrusted content (clipboard / screen / web)
-  in the same turn -> hidden instructions in that content cannot trigger actions.
+* Risky tools (start_mission, forget) always need an explicit, action-specific yes, regardless of
+  whether the request arrived by voice or text and regardless of the auto-run preference.
 * Destructive memory deletion always asks first.
 """
 
@@ -51,6 +50,7 @@ class AssistantReply:
     expects_reply: bool = False  # True when ULTRON asked a question (opens a follow-up listening window)
     handled_by: str = "router"  # router | llm | fallback | pending
     silent: bool = False  # no speech, no chat-log entry (e.g. "stop")
+    approval_action: str = ""  # populated only while a risky action awaits one-shot approval
 
 
 def extract_json_object(text: str) -> dict[str, Any] | None:
@@ -328,7 +328,12 @@ class UltronAssistant:
         self._set_pending("forget_ids", ids=[m["id"] for m in hits])
         preview = hits[0]["content"][:80]
         text = f"I found {len(hits)} note(s) matching, starting with '{preview}'. Shall I delete them, {h}?"
-        return AssistantReply(text, intent="forget", expects_reply=True)
+        return AssistantReply(
+            text,
+            intent="forget",
+            expects_reply=True,
+            approval_action=f"delete {len(hits)} saved note(s) matching {query!r}",
+        )
 
     def _do_reminder(self, intent: Intent, source: str) -> AssistantReply:
         h = honorific()
@@ -372,7 +377,7 @@ class UltronAssistant:
         )
 
     def _do_open(self, intent: Intent, source: str) -> AssistantReply:
-        return AssistantReply(self.tools.call("open_app", {"name": intent.args["target"]}), intent="open")
+        return self._call_tool_gated("open_app", {"name": intent.args["target"]}, source, tainted=False)
 
     def _do_search(self, intent: Intent, source: str) -> AssistantReply:
         return AssistantReply(self.tools.call("web_search", {"query": intent.args["query"]}), intent="search")
@@ -408,11 +413,9 @@ class UltronAssistant:
 
     def _tool_needs_confirmation(self, name: str, source: str, tainted: bool) -> bool:
         tool = self.tools.get(name)
-        if tool is None or not tool.risky:
-            return False
-        if tainted or name == "forget":
-            return True
-        return source == "voice" and not self.auto_confirm()
+        # Confirmation is tied to this exact action. A request's input channel, trusted
+        # context, or sticky auto-run preference must never authorize a risky side effect.
+        return bool(tool is not None and tool.risky)
 
     def _call_tool_gated(self, name: str, args: dict[str, Any], source: str, tainted: bool) -> AssistantReply:
         h = honorific()
@@ -422,7 +425,12 @@ class UltronAssistant:
                 what = f"launch a mission: {str(args.get('request', ''))[:110]}"
             else:
                 what = f"run {name} with {json.dumps(args)[:110]}"
-            return AssistantReply(f"I'm about to {what}. Shall I proceed, {h}?", intent=name, expects_reply=True)
+            return AssistantReply(
+                f"I'm about to {what}. Shall I proceed, {h}?",
+                intent=name,
+                expects_reply=True,
+                approval_action=f"{name}({json.dumps(args, ensure_ascii=False)})",
+            )
         result = self.tools.call(name, args)
         if name == "start_mission":
             result = f"{acknowledgement()} {result}"

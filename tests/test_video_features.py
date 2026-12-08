@@ -83,7 +83,9 @@ class DevicePairingTests(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/pair", timeout=5) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             self.assertIn("token", data)
-            self.assertIn(data["token"], data["url"])
+            self.assertIn(f"127.0.0.1:{port}", data["url"])
+            self.assertNotIn(data["token"], data["url"])
+            self.assertNotIn("lan_hint", data)
         finally:
             srv.stop()
 

@@ -22,6 +22,7 @@ from core.chat_llm import ChatLLM
 from core.model_router import ModelRouter
 from core.orchestrator import build_ultron_graph
 from core.logging_setup import setup_logging
+from core.live_session import LiveVoiceSession
 from core.persona import honorific, startup_greeting
 from core.scheduler import Reminder, ReminderScheduler
 from core.sentinel import Alert, Sentinel
@@ -31,6 +32,7 @@ from tools.skills_manager import SkillsManager
 from tools.system_tools import build_tools
 from tools.workspace_writer import WorkspaceWriter
 from triggers.clap_listener import DoubleClapListener
+from triggers.remote_pwa import RemotePWAServer
 from triggers.tray_ui import MemoryFilterKind, UltronDesktopUI
 from voice.tts_engine import UltronVoiceEngine
 
@@ -121,6 +123,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--no-voice", action="store_true", help="disable microphone and speech")
     parser.add_argument("--no-sentinel", action="store_true", help="disable background monitoring")
     parser.add_argument("--no-greeting", action="store_true", help="skip the spoken startup greeting")
+    parser.add_argument("--remote", action="store_true", help="enable encrypted Remote PWA server for phone access")
+    parser.add_argument("--show-hud", action="store_true", help="open the Assistant HUD window on startup")
     args = parser.parse_args(argv)
 
     if args.diagnostics:
@@ -130,7 +134,7 @@ def main(argv: list[str] | None = None) -> None:
         os.environ["VOICE_ENABLED"] = "false"
 
     h = honorific()
-    app = SimpleNamespace(ui=None, listener=None, assistant=None)  # late-bound collaborators
+    app = SimpleNamespace(ui=None, listener=None, assistant=None, remote=None)  # late-bound collaborators
 
     # ---- HUD orb state: speaking > thinking > listening > idle --------------------------------
     flags = {"speaking": False, "listening": False, "inflight": 0}
@@ -166,6 +170,17 @@ def main(argv: list[str] | None = None) -> None:
     skills_manager = SkillsManager("skills")
     memory_store = UltronMemoryStore()
     voice_engine = UltronVoiceEngine(on_speaking_changed=on_speaking_changed)
+
+    def on_live_status(text: str) -> None:
+        if text == "Gemini Live is off." and app.listener is not None:
+            app.listener.set_live_mode(False)
+        if app.ui is not None:
+            app.ui.hud_message("system", text)
+
+    live_session = LiveVoiceSession(
+        on_text=lambda speaker, text: app.ui.hud_message(speaker, text) if app.ui is not None else None,
+        on_status=on_live_status,
+    )
 
     skills_status = skills_manager.sync_skills()
     log.info("Skills ready: %s", skills_status)
@@ -319,6 +334,12 @@ def main(argv: list[str] | None = None) -> None:
             flags["inflight"] = max(0, flags["inflight"] - 1)
         if app.ui is not None and not reply.silent and reply.text:
             app.ui.hud_message("ultron", reply.text)
+        if app.ui is not None:
+            app.ui.hud_approval(reply.approval_action)
+        if app.remote is not None:
+            if not reply.silent and reply.text:
+                app.remote.add_message("ultron", reply.text)
+            app.remote.set_pending_approval(reply.approval_action or None)
         refresh_hud_state()
 
         if source == "voice" and not reply.silent and app.listener is not None and (reply.expects_reply or conversation_mode):
@@ -331,6 +352,8 @@ def main(argv: list[str] | None = None) -> None:
     def on_assistant_event(kind: str, text: str) -> None:
         if app.ui is not None:
             app.ui.hud_message("alert" if kind in ("alert", "reminder") else "system", text)
+        if app.remote is not None:
+            app.remote.add_message("alert" if kind in ("alert", "reminder") else "system", text)
 
     assistant = UltronAssistant(
         memory=memory_store,
@@ -386,16 +409,93 @@ def main(argv: list[str] | None = None) -> None:
         if app.listener is not None:
             app.listener.set_paused(muted)
 
+    def stop_live_voice() -> None:
+        if app.listener is not None:
+            app.listener.set_live_mode(False)
+        live_session.stop()
+        voice_engine.interrupt()
+
+    def on_toggle_live_voice() -> None:
+        if live_session.is_running:
+            stop_live_voice()
+            return
+        if not live_session.api_key:
+            app.ui.hud_message("system", "Set GEMINI_API_KEY in your local .env to use Gemini Live.")
+            return
+        if app.listener is None or not app.listener.set_live_mode(True):
+            app.ui.hud_message("system", "Live voice is unavailable while the microphone is busy or muted.")
+            return
+        voice_engine.interrupt()
+        if not live_session.start():
+            app.listener.set_live_mode(False)
+            app.ui.hud_message("system", "Could not start Gemini Live.")
+
     def get_live_telemetry() -> dict:
         snap = sentinel.snapshot()
         res_snap = getattr(getattr(router, "resources", None), "snapshot", lambda: None)()
+        with flag_lock:
+            if flags["speaking"]:
+                state = "speaking"
+            elif flags["inflight"] > 0:
+                state = "thinking"
+            elif flags["listening"]:
+                state = "listening"
+            else:
+                state = "idle"
         return {
+            "state": state,
             "cpu_percent": snap.cpu_percent,
             "ram_percent": snap.mem_percent,
             "disk_free_gb": getattr(res_snap, "disk_free_gb", None),
             "active_tasks": getattr(res_snap, "active_tasks", 0),
             "loaded_models": getattr(res_snap, "loaded_models", 0),
+            "mic_muted": bool(getattr(app.listener, "is_paused", lambda: False)()),
+            "sentinel": bool(getattr(sentinel, "is_enabled", lambda: True)()),
         }
+
+    # ---- optional Remote PWA server (private phone access) ----------------------------------
+    remote_enabled = args.remote or env_bool("ULTRON_REMOTE_ENABLED", False)
+    remote_server: RemotePWAServer | None = None
+    if remote_enabled:
+        def on_remote_chat(text: str) -> None:
+            if app.ui is not None:
+                app.ui.hud_message("user", f"[Phone] {text}")
+            submit_to_assistant(text, "remote")
+
+        def on_remote_approval(approved: bool) -> None:
+            submit_to_assistant("yes" if approved else "no", "remote")
+
+        def on_remote_action(action: str) -> dict:
+            if action == "privacy":
+                on_toggle_mute_mic(True)
+                stop_live_voice()
+                sentinel.set_enabled(False)
+                if app.ui is not None:
+                    app.ui.hud_message("system", "Privacy Shutdown activated from paired phone.")
+                return {"ok": True, "action": "privacy"}
+            if action == "emergency_stop":
+                stop_live_voice()
+                on_toggle_mute_mic(True)
+                sentinel.set_enabled(False)
+                if app.ui is not None:
+                    app.ui.hud_message("alert", "EMERGENCY STOP activated from paired phone.")
+                return {"ok": True, "action": "emergency_stop"}
+            return {"ok": False}
+
+        remote_host = os.getenv("ULTRON_REMOTE_HOST", "0.0.0.0").strip() or "0.0.0.0"
+        remote_port = int(os.getenv("ULTRON_REMOTE_PORT", "8443"))
+        allow_http_local = env_bool("ULTRON_REMOTE_ALLOW_HTTP_LOCAL", False)
+        remote_server = RemotePWAServer(
+            get_telemetry=get_live_telemetry,
+            on_chat=on_remote_chat,
+            on_approval=on_remote_approval,
+            on_action=on_remote_action,
+            host=remote_host,
+            port=remote_port,
+            use_tls=not allow_http_local,
+            allow_http_local=allow_http_local,
+        )
+        app.remote = remote_server
 
     # ---- UI + listener ------------------------------------------------------------------------
     ui = UltronDesktopUI(
@@ -409,14 +509,18 @@ def main(argv: list[str] | None = None) -> None:
         on_export_memories=export_memories_by_filter,
         on_import_memories=import_memories_from_json,
         on_inspect_screen=inspect_screen_now,
-        on_silence_voice=voice_engine.interrupt,
+        on_silence_voice=stop_live_voice,
         on_hud_message=on_hud_text,
         on_listen_now=on_listen_now,
         on_briefing=on_briefing,
         on_toggle_sentinel=on_toggle_sentinel,
         on_toggle_mute_mic=on_toggle_mute_mic,
+        on_toggle_live_voice=on_toggle_live_voice,
+        is_live_voice_active=lambda: live_session.is_running,
         get_telemetry=get_live_telemetry,
-        on_emergency_stop=voice_engine.interrupt,
+        on_emergency_stop=stop_live_voice,
+        on_pair_phone=(lambda: remote_server.create_pairing_code()) if remote_server is not None else None,
+        on_revoke_phones=(lambda: remote_server.devices.revoke_all()) if remote_server is not None else None,
     )
     app.ui = ui
 
@@ -426,10 +530,14 @@ def main(argv: list[str] | None = None) -> None:
         on_status=ui.set_status,
         is_speaking=lambda: voice_engine.is_speaking,
         on_listening_changed=on_listening_changed,
+        on_live_audio=live_session.push_audio,
     )
     app.listener = clap_listener
 
     def shutdown() -> None:
+        if remote_server is not None:
+            remote_server.stop()
+        stop_live_voice()
         clap_listener.stop()
         scheduler.stop()
         sentinel.stop()
@@ -437,6 +545,10 @@ def main(argv: list[str] | None = None) -> None:
         voice_engine.shutdown()
 
     log.info("ULTRON online (assistant, voice, vision, memory, sentinel, reminders).")
+    if remote_server is not None:
+        remote_server.start()
+    if args.show_hud:
+        ui.show_hud()
     scheduler.start()
     if not args.no_sentinel:
         sentinel.start()
