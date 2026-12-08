@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import tempfile
 import unittest
 from decimal import Decimal
@@ -8,6 +9,7 @@ from pathlib import Path
 from core.audit_log import AuditLog
 from core.guardian import ApprovalKind, GuardianPolicy, OperationMode, RiskTier, ToolPolicy
 from core.mission_graph import MissionGraphRuntime, _redact
+from core.orchestrator import _MissionRunner
 from core.tool_registry import ExecutionContext, ToolRegistry
 
 
@@ -61,6 +63,13 @@ class GuardianPolicyTests(unittest.TestCase):
             self.guardian.evaluate(policy, OperationMode.ASSIST, capability="screen").kind,
             ApprovalKind.BLOCKED,
         )
+
+
+class LegacyExecutionSafetyTests(unittest.TestCase):
+    def test_legacy_runner_does_not_execute_generated_code_on_host(self) -> None:
+        source = inspect.getsource(_MissionRunner.test_runner)
+        self.assertNotIn("subprocess.run", source)
+        self.assertIn("not executed", source.lower())
 
 
 class ApprovalRedactionTests(unittest.TestCase):
