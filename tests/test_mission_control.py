@@ -66,6 +66,11 @@ class GuardianPolicyTests(unittest.TestCase):
             ApprovalKind.NONE,
         )
 
+    def test_external_tool_must_declare_exact_consent_capability(self) -> None:
+        with self.assertRaises(ValueError):
+            self.policy(RiskTier.READ_ONLY, external_transmission=True)
+
+
     def test_screen_capture_needs_explicit_consent_even_when_read_only(self) -> None:
         policy = self.policy(RiskTier.READ_ONLY, required_capabilities=("screen",))
         self.assertEqual(
