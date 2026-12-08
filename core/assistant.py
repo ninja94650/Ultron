@@ -370,11 +370,12 @@ class UltronAssistant:
         ids = [int(m["id"]) for m in hits]
         args = {"ids": ids}
         action_id = f"memory-delete-{time.time_ns()}"
-        request = self.mission_approvals.request(action_id, "memory.delete", args, RiskTier.SENSITIVE)
+        request = self.mission_approvals.request(action_id, "memory.delete", args, RiskTier.CRITICAL)
         self._set_pending("forget_ids", ids=ids, args=args, name="memory.delete",
-                          approval_request_id=request.request_id, tier=int(RiskTier.SENSITIVE), action_id=action_id)
+                          approval_request_id=request.request_id, tier=int(RiskTier.CRITICAL),
+                          confirmation_phrase=request.confirmation_phrase, action_id=action_id)
         preview = hits[0]["content"][:80]
-        text = f"I found {len(hits)} note(s) matching, starting with '{preview}'. Shall I delete them, {h}?"
+        text = f"I found {len(hits)} note(s) matching, starting with '{preview}'. To delete them, type exactly: {request.confirmation_phrase}"
         return AssistantReply(
             text,
             intent="forget",
