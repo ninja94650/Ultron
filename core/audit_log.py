@@ -73,6 +73,7 @@ class AuditLog:
         occurred_at = datetime.now(timezone.utc).isoformat()
         payload_json = json.dumps(payload or {}, sort_keys=True, separators=(",", ":"), default=str)
         with self._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             row = conn.execute("SELECT event_hash FROM audit_events ORDER BY id DESC LIMIT 1").fetchone()
             previous_hash = row["event_hash"] if row else "0" * 64
             digest_input = "|".join((event_id, occurred_at, actor, event_type, action_id, payload_json, previous_hash))
