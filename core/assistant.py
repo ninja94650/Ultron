@@ -120,7 +120,12 @@ class UltronAssistant:
         self.external_data_consent = external_data_consent or (lambda _tool: False)
         self.mission_audit = AuditLog(data_path('mission-control.sqlite3'))
         self.mission_approvals = ApprovalManager(self.mission_audit)
-        tier_map = {'open_app': RiskTier.REVERSIBLE, 'open_url': RiskTier.REVERSIBLE, 'forget': RiskTier.SENSITIVE, 'start_mission': RiskTier.SENSITIVE}
+        tier_map = {
+            'open_app': RiskTier.REVERSIBLE, 'open_url': RiskTier.REVERSIBLE,
+            'set_reminder': RiskTier.REVERSIBLE, 'set_timer': RiskTier.REVERSIBLE,
+            'remember': RiskTier.REVERSIBLE, 'cancel_reminder': RiskTier.REVERSIBLE,
+            'forget': RiskTier.SENSITIVE, 'start_mission': RiskTier.SENSITIVE,
+        }
         specs = []
         for tool_name in tools.names():
             tool = tools.get(tool_name)
@@ -260,13 +265,11 @@ class UltronAssistant:
             return AssistantReply(f"Understood, {h}. Cancelled.", handled_by="pending")
 
         if kind == "reminder_when":
-            result = self.tools.call("set_reminder", {"what": pending["what"], "when": text})
-            return AssistantReply(result, intent="reminder", handled_by="pending")
+            return self._call_tool_gated("set_reminder", {"what": pending["what"], "when": text}, source, False)
         if kind == "reminder_what":
-            result = self.tools.call("set_reminder", {"what": text, "when": pending["when"]})
-            return AssistantReply(result, intent="reminder", handled_by="pending")
+            return self._call_tool_gated("set_reminder", {"what": text, "when": pending["when"]}, source, False)
         if kind == "timer_duration":
-            return AssistantReply(self.tools.call("set_timer", {"duration": text}), intent="timer", handled_by="pending")
+            return self._call_tool_gated("set_timer", {"duration": text}, source, False)
         if kind == "mission_text":
             return self._begin_mission(text, "", source)
         return None
@@ -349,7 +352,7 @@ class UltronAssistant:
         return AssistantReply(analysis, spoken=speech_summary(analysis, 2, 320), intent="screen")
 
     def _do_remember(self, intent: Intent, source: str) -> AssistantReply:
-        return AssistantReply(self.tools.call("remember", {"text": intent.args["text"]}), intent="remember")
+        return self._call_tool_gated("remember", {"text": intent.args["text"]}, source, False)
 
     def _do_recall(self, intent: Intent, source: str) -> AssistantReply:
         text = self.tools.call("recall", {"query": intent.args.get("query", "")})
@@ -385,14 +388,14 @@ class UltronAssistant:
         if not when_text:
             self._set_pending("reminder_when", what=what)
             return AssistantReply(f"When shall I remind you, {h}?", intent="reminder", expects_reply=True)
-        return AssistantReply(self.tools.call("set_reminder", {"what": what, "when": when_text}), intent="reminder")
+        return self._call_tool_gated("set_reminder", {"what": what, "when": when_text}, source, False)
 
     def _do_timer(self, intent: Intent, source: str) -> AssistantReply:
         when_text = intent.args.get("when_text", "")
         if not when_text:
             self._set_pending("timer_duration")
             return AssistantReply(f"For how long, {honorific()}?", intent="timer", expects_reply=True)
-        return AssistantReply(self.tools.call("set_timer", {"duration": when_text}), intent="timer")
+        return self._call_tool_gated("set_timer", {"duration": when_text}, source, False)
 
     def _do_list_reminders(self, intent: Intent, source: str) -> AssistantReply:
         text = self.tools.call("list_reminders")
@@ -401,14 +404,13 @@ class UltronAssistant:
     def _do_cancel_reminders(self, intent: Intent, source: str) -> AssistantReply:
         h = honorific()
         if intent.args.get("all"):
-            return AssistantReply(self.tools.call("cancel_reminder", {"cancel_all": "true"}), intent="cancel_reminders")
+            return self._call_tool_gated("cancel_reminder", {"cancel_all": "true"}, source, False)
         needle = intent.args.get("needle", "")
         if needle:
-            return AssistantReply(self.tools.call("cancel_reminder", {"match": needle}), intent="cancel_reminders")
+            return self._call_tool_gated("cancel_reminder", {"match": needle}, source, False)
         pending = self.scheduler.pending() if self.scheduler is not None else []
         if len(pending) == 1:
-            self.scheduler.cancel(pending[0].id)
-            return AssistantReply(f"Cancelled: {pending[0].text}.", intent="cancel_reminders")
+            return self._call_tool_gated("cancel_reminder", {"match": pending[0].text}, source, False)
         if not pending:
             return AssistantReply("There is nothing pending to cancel.", intent="cancel_reminders")
         return AssistantReply(
