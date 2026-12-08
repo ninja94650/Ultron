@@ -80,7 +80,8 @@ class LLMGateway:
         if not self.zero_spend:
             log.error("ULTRON_MAX_SPEND must remain 0; paid inference is disabled.")
         self.provider_pref = os.getenv("ASSISTANT_PROVIDER", "cloud").strip().lower()
-        self.allow_provider_failover = self._env_bool("ULTRON_ALLOW_PROVIDER_FAILOVER", False)\n        self.provider_order = list(dict.fromkeys(
+        self.allow_provider_failover = self._env_bool("ULTRON_ALLOW_PROVIDER_FAILOVER", False)
+        self.provider_order = list(dict.fromkeys(
             item.strip().lower()
             for item in os.getenv(
                 "ULTRON_PROVIDER_ORDER", "openrouter,gemini,groq,cloud"
