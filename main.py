@@ -70,6 +70,7 @@ def run_diagnostics() -> int:
         "langgraph": "agent pipeline",
         "fastapi": "Mission Control local API",
         "uvicorn": "Mission Control local API server",
+        "keyring": "Windows Credential Manager secrets",
         "numpy": "audio + embeddings",
     }
     missing_critical = []
@@ -90,8 +91,15 @@ def run_diagnostics() -> int:
     except Exception as exc:
         print(f"\n  Microphone check skipped: {exc}")
 
-    print(f"\n  Cloud key configured: {'yes' if os.getenv('CLOUD_API_KEY') else 'no'}")
-    print(f"  Vision provider: {os.getenv('VISION_PROVIDER', 'auto')} | TTS provider: {os.getenv('TTS_PROVIDER', 'auto')}")
+    from core.secret_store import get_secret
+
+    key_configured = any(
+        get_secret(name)
+        for name in ("OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GROQ_API_KEY", "CLOUD_API_KEY")
+    )
+    print(f"\n  Eligible cloud credential configured: {'yes' if key_configured else 'no'}")
+    print("  Inference: cloud-only, free-model allowlist, no provider failover by default")
+    print("  Vision: explicit-consent free-only cloud | TTS: local-only")
     print(f"  Wake word: {'ON' if env_bool('ULTRON_WAKE_WORD', False) else 'off'} | "
           f"Conversation mode: {'ON' if env_bool('ULTRON_CONVERSATION_MODE', True) else 'off'}")
     print("=" * 60)
