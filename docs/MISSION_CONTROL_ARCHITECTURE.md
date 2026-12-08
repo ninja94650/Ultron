@@ -78,7 +78,7 @@ Every capability must provide a stable tool_id, human-readable description, risk
 
 LangGraph pauses using interrupt() for Tier 1 (when required by mode), Tier 2 and Tier 3 actions. Approval resumes the same checkpointed graph thread. Denial does not execute the handler.
 
-The renderer is not a security boundary. Approval is enforced in the Python service, and Electron exposes only a narrow preload API. The API binds to loopback, requires a random per-launch token, rejects non-local origins, disables API documentation routes, and does not expose a general shell endpoint.
+The renderer is not a security boundary. In the Mission Control API execution path, approval is enforced in the Python service, and Electron exposes only a narrow preload API. The API binds to loopback, requires a random per-launch token, rejects non-local origins, disables API documentation routes, and does not expose a general shell endpoint.
 
 ## 5. Global STOP semantics
 
@@ -136,18 +136,21 @@ Only loopback binding is accepted. Do not expose this API through a router, tunn
 
 ### Next integration milestones
 1. Add a deterministic command router for known local commands before any model call; no eligible free model means stop or return a deterministic result.
-2. Register read-only project/file/Git tools and connect real project selection to Developer Studio.
-3. Add sandboxed write tools, diff previews, backups and explicit per-operation approvals.
-4. Add browser automation in an isolated Playwright context; do not reuse persistent browser profiles.
-5. Add closed-loop desktop automation (observe → act → verify → recover) behind scoped window/process capabilities and Guardian approval.
-6. Add MCP discovery with manifest validation, per-tool permissions and OS-isolated workers.
-7. Add dynamic skill authoring with Tier 2 approval and a review/signing workflow.
-8. Add wake-word/speech queue and consent UI; keep cloud microphone/screen transmission opt-in.
-9. Add crash/restart, STOP race, malicious tool manifest, origin/auth and Windows installer integration tests.
+2. Migrate legacy assistant/tool calls into the shared registry and Guardian gate; remove parallel direct execution paths.
+3. Register read-only project/file/Git tools and connect real project selection to Developer Studio.
+4. Add sandboxed write tools, diff previews, backups and explicit per-operation approvals.
+5. Add browser automation in an isolated Playwright context; do not reuse persistent browser profiles.
+6. Add closed-loop desktop automation (observe → act → verify → recover) behind scoped window/process capabilities and Guardian approval.
+7. Add MCP discovery with manifest validation, per-tool permissions and OS-isolated workers.
+8. Add dynamic skill authoring with Tier 2 approval and a review/signing workflow.
+9. Add wake-word/speech queue and consent UI; keep cloud microphone/screen transmission opt-in.
+10. Add crash/restart, STOP race, malicious tool manifest, origin/auth and Windows installer integration tests.
 
 ## 9. Current limitations — do not overstate readiness
 
 - The registry currently exposes only system.status; other capabilities are not yet registered for execution.
+- The older Python HUD / assistant orchestration path has not yet been migrated to this Guardian registry. The packaged Electron launcher starts the new API-only mode; do not treat the legacy direct-tool path as governed by the new Mission Control policy until its migration is complete.
+- The legacy mission runner no longer launches generated tests with host subprocesses. Test execution remains disabled until a disposable, network-restricted runner is connected.
 - Developer Studio UI is present, but its sample project tree/editor is still preview data. Real project access, code editing, Git operations, terminals and test execution are not connected to the new API yet.
 - The agent graph is a Mission Control visualization; the Scout → Architect → Developer → Security → Test multi-agent mission pipeline is not yet wired into this API runtime.
 - Voice confirmation is not implemented. Tier 3 currently requires typed confirmation.
