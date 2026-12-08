@@ -1,13 +1,14 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, Tray } = require('electron');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
+const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
 const { autoUpdater } = require('electron-updater');
 const { createUpdater } = require('./updater');
 
 const API_HOST = '127.0.0.1';
-const API_PORT = 8765;
+let API_PORT = 0;
 const API_TOKEN = crypto.randomBytes(32).toString('hex');
 
 let mainWindow = null;
@@ -16,6 +17,23 @@ let engineState = 'starting';
 let updater = null;
 let tray = null;
 let isQuitting = false;
+
+function reserveLoopbackPort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, API_HOST, () => {
+      const address = server.address();
+      if (!address || typeof address === 'string') {
+        server.close();
+        reject(new Error('Could not reserve a loopback API port.'));
+        return;
+      }
+      const port = address.port;
+      server.close((error) => error ? reject(error) : resolve(port));
+    });
+  });
+}
 
 function resolveEngine() {
   if (app.isPackaged) {
@@ -165,6 +183,13 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  try {
+    API_PORT = await reserveLoopbackPort();
+  } catch (error) {
+    dialog.showErrorBox('ULTRON startup failed', 'Could not reserve a local Mission Control port: ' + error.message);
+    app.quit();
+    return;
+  }
   createWindow();
   await createTray();
   startEngine();
