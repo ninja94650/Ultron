@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import replace
 import sqlite3
 import threading
 from pathlib import Path
@@ -102,6 +103,11 @@ class MissionGraphRuntime:
             capability=state.get("capability"),
             max_spend_usd=0,
         )
+        if decision.kind is ApprovalKind.TYPED_CONFIRMATION:
+            decision = replace(
+                decision,
+                confirmation_phrase=f"{decision.confirmation_phrase} {action_id[-6:].upper()}",
+            )
         self.audit.append(
             "action_policy_evaluated",
             {
@@ -204,7 +210,7 @@ class MissionGraphRuntime:
             return {key: result.get(key) for key in ("status", "result", "error") if key in result}
 
     def list_pending_approvals(self) -> list[dict[str, Any]]:
-        events = list(reversed(self.audit.list_events(limit=500)))
+        events = list(reversed(self.audit.list_events(limit=5000)))
         pending: dict[str, dict[str, Any]] = {}
         terminal = {"approval_granted", "approval_denied", "approval_rejected", "action_cancelled", "action_completed", "action_failed"}
         for event in events:
@@ -229,9 +235,10 @@ class MissionGraphRuntime:
                 return {"status": "awaiting_approval", "interrupt": result["__interrupt__"][0].value}
             return {key: result.get(key) for key in ("status", "result", "error") if key in result}
 
-    def stop_all(self) -> int:
+    def stop_all(self) -> dict[str, int]:
         # Signal running tools first. Tool handlers must call context.checkpoint()
         # before each side effect so STOP remains cooperative and predictable.
+        active_count = len(self._stop_events)
         for event in list(self._stop_events.values()):
             event.set()
         pending_ids = [item["action_id"] for item in self.list_pending_approvals()]
@@ -243,8 +250,12 @@ class MissionGraphRuntime:
                 action_id=action_id,
             )
         self._pending.difference_update(pending_ids)
-        self.audit.append("global_stop", {"pending_approvals_cancelled": len(pending_ids)}, actor="user")
-        return len(pending_ids)
+        result = {
+            "active_actions_signalled": active_count,
+            "pending_approvals_cancelled": len(pending_ids),
+        }
+        self.audit.append("global_stop", result, actor="user")
+        return result
 
     def close(self) -> None:
         self.stop_all()
