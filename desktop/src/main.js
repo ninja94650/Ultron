@@ -12,7 +12,7 @@ let updater = null;
 
 function resolveEngine() {
   if (app.isPackaged) {
-    const executable = path.join(process.resourcesPath, 'engine', 'ultron-engine.exe');
+    const executable = path.join(process.resourcesPath, 'engine', 'ultron-engine', 'ultron-engine.exe');
     return fs.existsSync(executable) ? { command: executable, args: [], cwd: path.dirname(executable) } : null;
   }
   const repoRoot = path.resolve(__dirname, '..', '..');
