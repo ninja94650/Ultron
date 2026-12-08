@@ -41,7 +41,11 @@ Developer commands must run in disposable, resource-limited workspace sandboxes 
 
 The new core/mission_control package provides standard-library foundations for trusted tool metadata, risk decisions, external-transmission consent, action-digest approvals, critical typed confirmation, SQLite audit history, cooperative STOP callbacks and SQLite checkpoints.
 
-These primitives are **not yet wired** into legacy assistant/tool dispatch, Electron IPC, FastAPI/WebSocket streaming or Developer Studio's demo renderer. Do not claim existing legacy paths are protected by this gate. Do not expose shell, file mutation, browser or desktop-control tools through the prototype UI.
+The assistant integration now routes model-proposed tools through the backend policy engine, uses one-shot audited approvals for registered reversible/sensitive actions, gates memory deletion, ignores the legacy auto-confirm flag, and blocks screen/clipboard transmission unless a per-action consent callback is explicitly provided. The default mode is Safe. Unresolved approvals remain pending; denials and expired prompts are audited.
+
+**Deliberately disabled:** the legacy mission graph is blocked both at the assistant registry and at the desktop callback. Its generated-file writes and test subprocess execution are not yet isolated. Screen analysis is also blocked at the desktop callback until a per-capture cloud-consent UI exists.
+
+This is a partial integration, not full mediation. Direct legacy intent handlers and some UI callbacks still need systematic coverage. Electron IPC, FastAPI/WebSocket mission streaming, durable graph resume and Developer Studio's real project adapters are not yet wired. Do not expose shell, arbitrary file mutation, browser or desktop-control tools through the prototype UI.
 
 ## Next sequence
 
