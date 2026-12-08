@@ -231,7 +231,11 @@ class UltronAssistant:
         kind = pending["kind"]
 
         if kind in ("tool", "forget_ids"):
-            if is_affirmative(text):
+            critical_phrase = pending.get("confirmation_phrase", "")
+            affirmative = is_affirmative(text) or (
+                pending.get("tier") == int(RiskTier.CRITICAL) and source == "text" and text.strip() == critical_phrase
+            )
+            if affirmative:
                 request_id = pending.get("approval_request_id", "")
                 tool_name = pending["name"] if kind == "tool" else "memory.delete"
                 args = pending.get("args", {"ids": pending.get("ids", [])})
@@ -536,9 +540,13 @@ class UltronAssistant:
                 break
             args = obj.get("args") if isinstance(obj.get("args"), dict) else {}
             tool = self.tools.get(name)
-            if tool is not None and self._tool_needs_confirmation(name, source, tainted):
-                return self._call_tool_gated(name, args, source, tainted)  # asks; does not execute
-            result = self.tools.call(name, args)
+            if tool is not None:
+                gated = self._call_tool_gated(name, args, source, tainted)
+                if gated.expects_reply or gated.handled_by == "security":
+                    return gated
+                result = gated.text
+            else:
+                result = self.tools.call(name, args)
             if tool is not None and tool.untrusted:
                 tainted = True
             messages.append({"role": "assistant", "content": raw})
