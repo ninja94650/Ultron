@@ -112,6 +112,7 @@ class LLMGatewayTests(unittest.TestCase):
                 with self.assertRaises(llm_gateway.GatewayUnavailable):
                     gateway.complete([{"role": "user", "content": "hello"}])
             self.assertEqual(calls, ["first-key"])
+            self.assertEqual(gateway.route_candidates(), [])
 
     def test_secrets_are_redacted_before_provider_call(self) -> None:
         with self._env(
