@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from enum import IntEnum, StrEnum
+from enum import Enum, IntEnum
 from typing import Any
 
 
@@ -15,12 +15,12 @@ class RiskTier(IntEnum):
     CRITICAL = 3
 
 
-class OperationMode(StrEnum):
+class OperationMode(str, Enum):
     ASSIST = "assist"
     SAFE = "safe"
 
 
-class ApprovalKind(StrEnum):
+class ApprovalKind(str, Enum):
     NONE = "none"
     APPROVAL = "approval"
     TYPED_CONFIRMATION = "typed_confirmation"
