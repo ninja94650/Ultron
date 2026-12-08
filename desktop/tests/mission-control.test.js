@@ -36,7 +36,7 @@ test('Electron tray exposes Global STOP and closing the window keeps the app res
   const main = read('src/main.js');
   assert.match(main, /GLOBAL STOP — cancel active work/);
   assert.match(main, /mainWindow\.hide\(\)/);
-  assert.match(main, /if \(!isQuitting\)/);
+  assert.match(main, /if \(!isQuitting && tray\)/);
 });
 
 test('renderer CSP permits only the local Mission Control HTTP and WebSocket endpoints', () => {
