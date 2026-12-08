@@ -21,8 +21,8 @@ The bridge does not open an HTTP or TCP listener. Renderer code has no Node inte
 
 ## Development status
 
-Implemented: hardened Electron window, CSP, context isolation, sandbox, preload bridge, bounded JSON-lines protocol, assistant chat, mission launch/results, periodic system telemetry, memory listing/saving, one-shot screen consent, local Whisper push-to-talk, and graceful Python service shutdown.
+Implemented: hardened Electron window, CSP, context isolation, sandbox, preload bridge, bounded JSON-lines protocol, assistant chat, mission launch/results, periodic system telemetry, memory listing/saving/confirmed deletion, one-shot screen consent, local Whisper push-to-talk with local TTS replies, opt-in full-duplex Gemini Live conversation, and graceful Python service shutdown.
 
-Not yet complete: continuous full-duplex Gemini Live voice with assistant tool-calling, wake-word lifecycle, visual target highlighting/pointing, settings and provider management screens, persistent user-configurable memory controls, installer bundling of Python and dependencies, Windows signing, auto-update, and end-to-end hardware testing.
+Not yet complete: Guardian-routed tool calling directly from Gemini Live conversations, wake-word lifecycle, visual target highlighting/pointing, settings and provider management screens, persistent user-configurable memory controls, installer bundling of Python and dependencies, Windows signing, auto-update, and end-to-end hardware testing.
 
 The Electron builder configuration currently creates a renderer package/installer shell only. It must not be represented as a self-contained production installer until Python runtime bundling, dependency installation, Windows microphone/screen permissions, process cleanup, and clean-machine installation have been verified.
