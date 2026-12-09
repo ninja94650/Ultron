@@ -119,14 +119,17 @@ async function startEngine() {
       if (engineProc === child) void waitForBridge(child);
     });
     child.once('error', (error) => {
-      if (engineProc === child) engineProc = null;
+      if (engineProc !== child) return;
+      engineProc = null;
       bridgeReady = false;
       bridgeToken = null;
       bridgePort = null;
       publishEngine('error', String(error.message || error).slice(0, 180));
     });
     child.once('exit', (code) => {
-      if (engineProc === child) engineProc = null;
+      // Ignore late events from a process already replaced by a restart.
+      if (engineProc !== child) return;
+      engineProc = null;
       bridgeReady = false;
       bridgeToken = null;
       bridgePort = null;
