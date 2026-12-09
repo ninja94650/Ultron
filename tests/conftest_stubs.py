@@ -1,5 +1,7 @@
 """Stub heavy/optional third-party modules so the logic can be tested headless."""
-import sys, types, time
+import sys
+import types
+import time
 
 def install():
     if "pyttsx3" not in sys.modules:

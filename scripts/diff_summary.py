@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Summarize the current Git diff without printing file contents."""
-import subprocess, sys
+import subprocess
+import sys
 cmd=['git','diff','--stat']
 r=subprocess.run(cmd,text=True,capture_output=True)
 if r.returncode: print(r.stderr.strip() or 'Not a Git repository'); sys.exit(r.returncode)

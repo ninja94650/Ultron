@@ -115,11 +115,19 @@ class OrchestratorAndToolsTests(unittest.TestCase):
             self.assertFalse(result["has_blocking_security"])
 
     def test_skills_manager_discovers_toolkit_skills(self) -> None:
-        mgr = SkillsManager("skills")
-        status = mgr.sync_skills()
-        self.assertGreater(status["skills_count"], 0)
-        ctx = mgr.load_skills_context(max_chars=500)
-        self.assertLessEqual(len(ctx), 500)
+        with tempfile.TemporaryDirectory() as tmp:
+            skill_dir = Path(tmp) / "sample-skill"
+            skill_dir.mkdir()
+            (skill_dir / "SKILL.md").write_text(
+                "---\ndescription: A deterministic fixture skill\n---\n# Sample\n",
+                encoding="utf-8",
+            )
+            mgr = SkillsManager(tmp)
+            status = mgr.sync_skills()
+            self.assertEqual(status["skills_count"], 1)
+            ctx = mgr.load_skills_context(max_chars=500)
+            self.assertIn("sample-skill", ctx)
+            self.assertLessEqual(len(ctx), 500)
 
 
 class WebLearningTests(unittest.TestCase):

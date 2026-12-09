@@ -7,7 +7,6 @@ with bounded security remediation loops and optional LangGraph execution.
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import subprocess

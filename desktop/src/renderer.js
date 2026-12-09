@@ -115,10 +115,10 @@ Install dependencies, then run the development server.
     const source = demoFiles[name] || '// This preview file is not available.';
     $('#active-file-name').textContent = name;
     $('#code-content').textContent = source;
-    $('#line-numbers').innerHTML = source.split('\n').map((_, index) => index + 1).join('<br>');
+    $('#line-numbers').textContent = source.split('\\n').map((_, index) => index + 1).join('\\n');
     $$('.file-row').forEach((row) => row.classList.toggle('selected', row.dataset.file === name));
     $$('.editor-tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.file === name));
-    const type = name.endsWith('.css') ? 'CSS' : name.endsWith('.json') ? 'JSON' : name.endsWith('.md') ? 'Markdown' : 'TypeScript';
+    const type = name.endsWith('.css') ? 'CSS' : name.endsWith('.json') ? 'JSON' : name.endsWith('.md') ? 'Markdown' : name.endsWith('.html') ? 'HTML' : name.endsWith('.js') ? 'JavaScript' : name.endsWith('.py') ? 'Python' : 'TypeScript';
     $('.editor-crumb span:last-child').textContent = type;
   }
 
@@ -192,6 +192,22 @@ Install dependencies, then run the development server.
     }
   });
 
+  const stopButton = $('#emergency-stop');
+  if (stopButton) {
+    stopButton.addEventListener('click', async () => {
+      stopButton.disabled = true;
+      try {
+        const result = await window.ultronDesktop.request({ method: 'POST', path: '/v1/stop' });
+        const scope = result && result.result ? result.result.scope : 'unknown';
+        showToast('STOP acknowledged: ' + scope + '. No code-runner process is active.');
+      } catch (error) {
+        showToast('STOP could not be confirmed: ' + String(error.message || error));
+      } finally {
+        stopButton.disabled = false;
+      }
+    });
+  }
+
   $('#send-prompt').addEventListener('click', sendPrompt);
   $('#agent-prompt').addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -244,6 +260,23 @@ Install dependencies, then run the development server.
     if (event.key === 'Escape') closeModal();
   });
 
+  let engineStatusSubscription = null;
+  let updateStatusSubscription = null;
+
+  async function refreshBridgeStatus() {
+    const host = window.ultronDesktop;
+    if (!host || typeof host.request !== 'function') return;
+    try {
+      const response = await host.request({ method: 'GET', path: '/v1/status' });
+      const status = response.status || {};
+      if (status.developerStudio) {
+        $('#engine-detail').textContent = status.developerStudio.runnerAvailable
+          ? 'Bridge ready · sandbox runner available'
+          : 'Bridge ready · isolated execution not enabled';
+      }
+    } catch { /* bridge readiness may still be pending */ }
+  }
+
   async function syncDesktopStatus() {
     const host = window.ultronDesktop;
     if (!host || typeof host.getStatus !== 'function') {
@@ -253,21 +286,32 @@ Install dependencies, then run the development server.
       return;
     }
     try {
-      const status = await host.getStatus();
-      renderEngineStatus(status.engine);
-      if (status.updater) {
-        $('#update-state').textContent = String(status.updater.state || 'unknown').toUpperCase();
-        $('#update-label').textContent = status.updater.message || 'Desktop update service';
+      const hostStatus = await host.getStatus();
+      let status = null;
+      if (typeof host.request === 'function' && hostStatus.bridgeReady) {
+        const response = await host.request({ method: 'GET', path: '/v1/status' });
+        status = response.status || null;
+      }
+      renderEngineStatus(hostStatus.engine);
+      if (status && status.developerStudio) {
+        $('#engine-detail').textContent = status.developerStudio.runnerAvailable ? 'Bridge ready · sandbox runner available' : 'Bridge ready · execution safely disabled';
+      }
+      if (hostStatus.updater) {
+        $('#update-state').textContent = String(hostStatus.updater.state || 'unknown').toUpperCase();
+        $('#update-label').textContent = hostStatus.updater.message || 'Desktop update service';
       }
     } catch {
       $('#engine-label').textContent = 'ENGINE STATUS UNAVAILABLE';
       $('#engine-detail').textContent = 'Could not read desktop status';
     }
-    if (typeof host.onEngineStatus === 'function') {
-      host.onEngineStatus((data) => renderEngineStatus(data && data.state));
+    if (typeof host.onEngineStatus === 'function' && !engineStatusSubscription) {
+      engineStatusSubscription = host.onEngineStatus((data) => {
+        renderEngineStatus(data && data.state);
+        if (data && data.bridgeReady) void refreshBridgeStatus();
+      });
     }
-    if (typeof host.onUpdateStatus === 'function') {
-      host.onUpdateStatus((data) => {
+    if (typeof host.onUpdateStatus === 'function' && !updateStatusSubscription) {
+      updateStatusSubscription = host.onUpdateStatus((data) => {
         $('#update-state').textContent = String((data && data.state) || 'unknown').toUpperCase();
         $('#update-label').textContent = (data && data.message) || 'Desktop update service';
       });
