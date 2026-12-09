@@ -87,7 +87,11 @@ class WindowsSandboxRunner:
                 total_bytes += item.stat().st_size
                 if count > 50000 or total_bytes > 1024 * 1024 * 1024:
                     raise ValueError("Workspace exceeds sandbox snapshot limits")
-        shutil.copytree(source, destination, symlinks=False)
+        ignored = shutil.ignore_patterns(
+            ".git", ".env", ".env.*", ".ssh", "secrets", "credentials",
+            "*.pem", "*.key", "*.p12", "*.pfx", "*.kdbx", ".venv", "venv",
+        )
+        shutil.copytree(source, destination, symlinks=False, ignore=ignored)
 
     def run(self, workspace: str | Path, command: Sequence[str]) -> RunnerResult:
         started = time.monotonic()
