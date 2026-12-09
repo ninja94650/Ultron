@@ -1,5 +1,6 @@
 from pathlib import Path
 import unittest
+import tempfile
 import xml.etree.ElementTree as ET
 
 from core.mission_control.runner import WindowsSandboxRunner
@@ -14,6 +15,20 @@ class SandboxRunnerTests(unittest.TestCase):
     def test_runner_rejects_invalid_command(self):
         result = WindowsSandboxRunner().run(Path.cwd(), [])
         self.assertEqual(result.status, "denied")
+
+    def test_workspace_snapshot_excludes_common_secret_and_git_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "source"
+            target = Path(temp) / "copy"
+            source.mkdir()
+            (source / ".env").write_text("TOKEN=must-not-copy")
+            (source / ".git").mkdir()
+            (source / ".git" / "config").write_text("private")
+            (source / "app.py").write_text("print('safe')")
+            WindowsSandboxRunner._copy_workspace(source, target)
+            self.assertTrue((target / "app.py").exists())
+            self.assertFalse((target / ".env").exists())
+            self.assertFalse((target / ".git").exists())
 
     def test_sandbox_config_disables_network_and_maps_private_workspace_copy(self):
         runner = WindowsSandboxRunner()
