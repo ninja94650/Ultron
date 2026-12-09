@@ -26,6 +26,8 @@ from datetime import datetime
 from typing import Any, Callable
 
 from core.chat_llm import ChatLLM, LLMUnavailable
+from core.config import data_path
+from core.mission_control import ActionContext, ApprovalManager, AuditLog, PermissionMode, PolicyEngine, RiskTier, ToolRegistry as MissionToolRegistry, ToolSpec
 from core.intents import Intent, is_affirmative, is_negative, route_intent
 from core.persona import (
     acknowledgement,
@@ -101,6 +103,8 @@ class UltronAssistant:
         on_reply: Callable[[AssistantReply, str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
         speak_text_replies: bool = True,
+        permission_mode: Callable[[], PermissionMode] | None = None,
+        external_data_consent: Callable[[str], bool] | None = None,
     ) -> None:
         self.memory = memory
         self.tools = tools
@@ -112,6 +116,27 @@ class UltronAssistant:
         self.on_reply = on_reply
         self.on_event = on_event
         self.speak_text_replies = speak_text_replies
+        self.permission_mode = permission_mode or (lambda: PermissionMode.SAFE)
+        self.external_data_consent = external_data_consent or (lambda _tool: False)
+        self.mission_audit = AuditLog(data_path('mission-control.sqlite3'))
+        self.mission_approvals = ApprovalManager(self.mission_audit)
+        tier_map = {
+            'open_app': RiskTier.REVERSIBLE, 'open_url': RiskTier.REVERSIBLE,
+            'set_reminder': RiskTier.REVERSIBLE, 'set_timer': RiskTier.REVERSIBLE,
+            'remember': RiskTier.REVERSIBLE, 'cancel_reminder': RiskTier.REVERSIBLE,
+            'forget': RiskTier.CRITICAL, 'start_mission': RiskTier.SENSITIVE,
+        }
+        specs = []
+        for tool_name in tools.names():
+            tool = tools.get(tool_name)
+            tier = tier_map.get(tool_name, RiskTier.READ_ONLY)
+            specs.append(ToolSpec(name=tool_name, tier=tier, description=tool.description,
+                external_transmission=tool_name in {'inspect_screen', 'read_clipboard'},
+                reversible=tier == RiskTier.REVERSIBLE, enabled=tool_name != 'start_mission'))
+        specs.append(ToolSpec('memory.delete', RiskTier.CRITICAL, 'Delete saved user memories'))
+        specs.append(ToolSpec('memory.clear_conversation', RiskTier.CRITICAL, 'Clear conversation history'))
+        specs.append(ToolSpec('sentinel.toggle', RiskTier.CRITICAL, 'Change background system monitoring state'))
+        self.mission_policy = PolicyEngine(MissionToolRegistry(tuple(specs)))
 
         self._lock = threading.RLock()
         self._pending: dict[str, Any] | None = None
@@ -192,6 +217,8 @@ class UltronAssistant:
         pending, self._pending = self._pending, None
         if pending and time.monotonic() <= pending["expires"]:
             return pending
+        if pending and pending.get("approval_request_id"):
+            self.mission_approvals.expire_request(pending["approval_request_id"])
         return None
 
     def _dispatch(self, text: str, source: str, history: list[dict[str, str]]) -> AssistantReply:
@@ -214,27 +241,44 @@ class UltronAssistant:
         kind = pending["kind"]
 
         if kind in ("tool", "forget_ids"):
-            if is_affirmative(text):
+            critical_phrase = pending.get("confirmation_phrase", "")
+            affirmative = is_affirmative(text) or (
+                pending.get("tier") == int(RiskTier.CRITICAL) and source == "text" and text.strip() == critical_phrase
+            )
+            if affirmative:
+                request_id = pending.get("approval_request_id", "")
+                tool_name = pending["name"] if kind == "tool" else "memory.delete"
+                args = pending.get("args", {"ids": pending.get("ids", [])})
+                phrase = pending.get("confirmation_phrase", "")
+                if pending.get("tier") == int(RiskTier.CRITICAL) and (source != "text" or text.strip() != phrase):
+                    return AssistantReply(f"Critical action requires this exact typed confirmation: {phrase}", intent=tool_name, expects_reply=True, handled_by="pending")
+                if not request_id or not self.mission_approvals.approve(request_id, args, text.strip() if pending.get("tier") == int(RiskTier.CRITICAL) else "") or not self.mission_approvals.consume(request_id, tool_name, args):
+                    return AssistantReply(f"Approval expired or did not match the requested action, {h}. Please request it again.", handled_by="pending")
                 if kind == "tool":
-                    result = self.tools.call(pending["name"], pending["args"])
+                    result = self._execute_tool_action(pending["name"], pending["args"])
+                    self.mission_audit.record("tool_completed", pending.get("action_id", ""), details={"tool": pending["name"]})
                     return AssistantReply(result, intent=pending["name"], handled_by="pending")
                 n = sum(1 for mid in pending["ids"] if self.memory.delete_memory(int(mid)))
+                self.mission_audit.record("memory_deleted", pending.get("action_id", ""), details={"count": n})
                 return AssistantReply(f"Done, {h}. {n} item(s) forgotten.", handled_by="pending")
             if is_negative(text):
+                request_id = pending.get("approval_request_id", "")
+                if request_id:
+                    self.mission_approvals.deny(request_id)
+                self.mission_audit.record("action_cancelled", pending.get("action_id", ""), details={"tool": pending.get("name", "memory.delete")})
                 return AssistantReply(f"Very well, {h}. Standing down.", handled_by="pending")
-            return None
+            self._pending = pending
+            return AssistantReply("Please confirm with yes or no before I continue.", expects_reply=True, handled_by="pending")
 
         if is_negative(text):
             return AssistantReply(f"Understood, {h}. Cancelled.", handled_by="pending")
 
         if kind == "reminder_when":
-            result = self.tools.call("set_reminder", {"what": pending["what"], "when": text})
-            return AssistantReply(result, intent="reminder", handled_by="pending")
+            return self._call_tool_gated("set_reminder", {"what": pending["what"], "when": text}, source, False)
         if kind == "reminder_what":
-            result = self.tools.call("set_reminder", {"what": text, "when": pending["when"]})
-            return AssistantReply(result, intent="reminder", handled_by="pending")
+            return self._call_tool_gated("set_reminder", {"what": text, "when": pending["when"]}, source, False)
         if kind == "timer_duration":
-            return AssistantReply(self.tools.call("set_timer", {"duration": text}), intent="timer", handled_by="pending")
+            return self._call_tool_gated("set_timer", {"duration": text}, source, False)
         if kind == "mission_text":
             return self._begin_mission(text, "", source)
         return None
@@ -282,38 +326,36 @@ class UltronAssistant:
         return AssistantReply(text, spoken=speech_clean(text)[:700], intent="briefing")
 
     def _do_sentinel(self, intent: Intent, source: str) -> AssistantReply:
-        h = honorific()
         if self.sentinel is None:
-            return AssistantReply(f"The sentinel is not running, {h}.", intent="sentinel")
-        enabled = bool(intent.args.get("enabled"))
-        self.sentinel.set_enabled(enabled)
-        return AssistantReply(
-            f"Sentinel monitoring {'resumed' if enabled else 'paused'}, {h}.", intent="sentinel"
-        )
+            return AssistantReply(f"The sentinel is not running, {honorific()}.", intent="sentinel")
+        return self._call_tool_gated("sentinel.toggle", {"enabled": bool(intent.args.get("enabled"))}, source, False)
 
     def _do_reset_conversation(self, intent: Intent, source: str) -> AssistantReply:
-        self.memory.clear_conversation()
-        return AssistantReply(f"Conversation cleared, {honorific()}. Long-term memories are untouched.", intent="reset", silent=False)
+        return self._call_tool_gated("memory.clear_conversation", {}, source, False)
 
     def _do_screen(self, intent: Intent, source: str) -> AssistantReply:
         h = honorific()
         if source == "voice":
             self._say_now(f"One moment, {h}.")
-        raw = self.tools.call(
+        gated = self._call_tool_gated(
             "inspect_screen",
             {
                 "question": intent.args.get("question", ""),
                 "mode": intent.args.get("mode", "general"),
                 "reuse_last": "true" if intent.args.get("reuse_last") else "",
             },
+            source, tainted=False,
         )
+        if gated.handled_by == "security" or gated.expects_reply:
+            return gated
+        raw = gated.text
         analysis = raw[len(_SCREEN_PREFIX):] if raw.startswith(_SCREEN_PREFIX) else raw
         if analysis.startswith("Screen vision failed") or raw.startswith("Tool '"):
             return AssistantReply(analysis, spoken=f"I could not analyse the screen, {h}.", intent="screen")
         return AssistantReply(analysis, spoken=speech_summary(analysis, 2, 320), intent="screen")
 
     def _do_remember(self, intent: Intent, source: str) -> AssistantReply:
-        return AssistantReply(self.tools.call("remember", {"text": intent.args["text"]}), intent="remember")
+        return self._call_tool_gated("remember", {"text": intent.args["text"]}, source, False)
 
     def _do_recall(self, intent: Intent, source: str) -> AssistantReply:
         text = self.tools.call("recall", {"query": intent.args.get("query", "")})
@@ -325,9 +367,15 @@ class UltronAssistant:
         hits = self.memory.recall(query, kinds=["user_fact"], limit=3, min_score=0.3)
         if not hits:
             return AssistantReply(f"I have nothing stored about '{query}', {h}.", intent="forget")
-        self._set_pending("forget_ids", ids=[m["id"] for m in hits])
+        ids = [int(m["id"]) for m in hits]
+        args = {"ids": ids}
+        action_id = f"memory-delete-{time.time_ns()}"
+        request = self.mission_approvals.request(action_id, "memory.delete", args, RiskTier.CRITICAL)
+        self._set_pending("forget_ids", ids=ids, args=args, name="memory.delete",
+                          approval_request_id=request.request_id, tier=int(RiskTier.CRITICAL),
+                          confirmation_phrase=request.confirmation_phrase, action_id=action_id)
         preview = hits[0]["content"][:80]
-        text = f"I found {len(hits)} note(s) matching, starting with '{preview}'. Shall I delete them, {h}?"
+        text = f"I found {len(hits)} note(s) matching, starting with '{preview}'. To delete them, type exactly: {request.confirmation_phrase}"
         return AssistantReply(
             text,
             intent="forget",
@@ -344,14 +392,14 @@ class UltronAssistant:
         if not when_text:
             self._set_pending("reminder_when", what=what)
             return AssistantReply(f"When shall I remind you, {h}?", intent="reminder", expects_reply=True)
-        return AssistantReply(self.tools.call("set_reminder", {"what": what, "when": when_text}), intent="reminder")
+        return self._call_tool_gated("set_reminder", {"what": what, "when": when_text}, source, False)
 
     def _do_timer(self, intent: Intent, source: str) -> AssistantReply:
         when_text = intent.args.get("when_text", "")
         if not when_text:
             self._set_pending("timer_duration")
             return AssistantReply(f"For how long, {honorific()}?", intent="timer", expects_reply=True)
-        return AssistantReply(self.tools.call("set_timer", {"duration": when_text}), intent="timer")
+        return self._call_tool_gated("set_timer", {"duration": when_text}, source, False)
 
     def _do_list_reminders(self, intent: Intent, source: str) -> AssistantReply:
         text = self.tools.call("list_reminders")
@@ -360,14 +408,13 @@ class UltronAssistant:
     def _do_cancel_reminders(self, intent: Intent, source: str) -> AssistantReply:
         h = honorific()
         if intent.args.get("all"):
-            return AssistantReply(self.tools.call("cancel_reminder", {"cancel_all": "true"}), intent="cancel_reminders")
+            return self._call_tool_gated("cancel_reminder", {"cancel_all": "true"}, source, False)
         needle = intent.args.get("needle", "")
         if needle:
-            return AssistantReply(self.tools.call("cancel_reminder", {"match": needle}), intent="cancel_reminders")
+            return self._call_tool_gated("cancel_reminder", {"match": needle}, source, False)
         pending = self.scheduler.pending() if self.scheduler is not None else []
         if len(pending) == 1:
-            self.scheduler.cancel(pending[0].id)
-            return AssistantReply(f"Cancelled: {pending[0].text}.", intent="cancel_reminders")
+            return self._call_tool_gated("cancel_reminder", {"match": pending[0].text}, source, False)
         if not pending:
             return AssistantReply("There is nothing pending to cancel.", intent="cancel_reminders")
         return AssistantReply(
@@ -389,7 +436,10 @@ class UltronAssistant:
         return AssistantReply(result, intent="weather", expects_reply=result.startswith("Which city"))
 
     def _do_clipboard(self, intent: Intent, source: str) -> AssistantReply:
-        raw = self.tools.call("read_clipboard")
+        gated = self._call_tool_gated("read_clipboard", {}, source, tainted=False)
+        if gated.handled_by == "security" or gated.expects_reply:
+            return gated
+        raw = gated.text
         if raw.startswith("Tool '") or raw == "The clipboard is empty.":
             return AssistantReply(raw, intent="clipboard")
         content = raw.split("): ", 1)[-1] if raw.startswith("Clipboard contents") else raw
@@ -411,31 +461,59 @@ class UltronAssistant:
             return AssistantReply(f"What would you like me to build, {h}?", intent="mission", expects_reply=True)
         return self._call_tool_gated("start_mission", {"request": request, "url": url}, source, tainted=False)
 
-    def _tool_needs_confirmation(self, name: str, source: str, tainted: bool) -> bool:
-        tool = self.tools.get(name)
-        # Confirmation is tied to this exact action. A request's input channel, trusted
-        # context, or sticky auto-run preference must never authorize a risky side effect.
-        return bool(tool is not None and tool.risky)
+    def _execute_tool_action(self, name: str, args: dict[str, Any]) -> str:
+        if name == "memory.clear_conversation":
+            self.memory.clear_conversation()
+            return f"Conversation cleared, {honorific()}. Long-term memories are untouched."
+        if name == "sentinel.toggle":
+            if self.sentinel is None:
+                return f"The sentinel is not running, {honorific()}."
+            enabled = bool(args.get("enabled"))
+            self.sentinel.set_enabled(enabled)
+            return f"Sentinel monitoring {'resumed' if enabled else 'paused'}, {honorific()}."
+        return self.tools.call(name, args)
+
+    def _tool_needs_confirmation(self, name: str, source: str, tainted: bool, args: dict[str, Any] | None = None) -> bool:
+        decision = self.mission_policy.evaluate(
+            ActionContext(name, args or {}, external_data_consent=bool(self.external_data_consent(name))),
+            self.permission_mode(),
+        )
+        return decision.requires_approval
 
     def _call_tool_gated(self, name: str, args: dict[str, Any], source: str, tainted: bool) -> AssistantReply:
         h = honorific()
-        if self._tool_needs_confirmation(name, source, tainted):
-            self._set_pending("tool", name=name, args=args)
-            if name == "start_mission":
+        consent = bool(self.external_data_consent(name))
+        decision = self.mission_policy.evaluate(ActionContext(name, args, external_data_consent=consent), self.permission_mode())
+        if decision.reason.startswith('Explicit consent required'):
+            self.mission_audit.record('external_transmission_blocked', details={'tool': name})
+            return AssistantReply(
+                f'I blocked {name}: this action may transmit private data outside your device. Explicit cloud-data consent is not enabled.',
+                intent=name, handled_by='security',
+            )
+        if not decision.allowed and not decision.requires_approval:
+            self.mission_audit.record('tool_blocked', details={'tool': name, 'reason': decision.reason})
+            return AssistantReply(f'Blocked by Mission Control: {decision.reason}.', intent=name, handled_by='security')
+        if decision.requires_approval:
+            action_id = f'tool-{time.time_ns()}'
+            request = self.mission_approvals.request(action_id, name, args, decision.tier or RiskTier.SENSITIVE)
+            self._set_pending('tool', name=name, args=args, approval_request_id=request.request_id,
+                              tier=int(decision.tier or RiskTier.SENSITIVE), action_id=action_id,
+                              confirmation_phrase=request.confirmation_phrase)
+            if name == 'start_mission':
                 what = f"launch a mission: {str(args.get('request', ''))[:110]}"
             else:
-                what = f"run {name} with {json.dumps(args)[:110]}"
+                what = f'run {name} with {json.dumps(args, ensure_ascii=False)[:110]}'
             return AssistantReply(
-                f"I'm about to {what}. Shall I proceed, {h}?",
-                intent=name,
-                expects_reply=True,
-                approval_action=f"{name}({json.dumps(args, ensure_ascii=False)})",
+                f"I'm about to {what}. {decision.reason}. " +
+                (f"Type exactly: {request.confirmation_phrase}" if decision.requires_typed_confirmation else f"Shall I proceed, {h}?"),
+                intent=name, expects_reply=True,
+                approval_action=f'{name}({json.dumps(args, ensure_ascii=False)})',
             )
         result = self.tools.call(name, args)
-        if name == "start_mission":
-            result = f"{acknowledgement()} {result}"
+        self.mission_audit.record('tool_completed', details={'tool': name, 'tier': int(decision.tier or RiskTier.READ_ONLY)})
+        if name == 'start_mission':
+            result = f'{acknowledgement()} {result}'
         return AssistantReply(result, spoken=speech_summary(result, 2, 260), intent=name)
-
     # ------------------------------------------------------------------ LLM --
     def _fallback(self) -> AssistantReply:
         h = honorific()
@@ -489,9 +567,13 @@ class UltronAssistant:
                 break
             args = obj.get("args") if isinstance(obj.get("args"), dict) else {}
             tool = self.tools.get(name)
-            if tool is not None and self._tool_needs_confirmation(name, source, tainted):
-                return self._call_tool_gated(name, args, source, tainted)  # asks; does not execute
-            result = self.tools.call(name, args)
+            if tool is not None:
+                gated = self._call_tool_gated(name, args, source, tainted)
+                if gated.expects_reply or gated.handled_by == "security":
+                    return gated
+                result = gated.text
+            else:
+                result = self.tools.call(name, args)
             if tool is not None and tool.untrusted:
                 tainted = True
             messages.append({"role": "assistant", "content": raw})

@@ -1,6 +1,11 @@
 """Runs the real main() with stubs for modules that were not part of the bundle (router/orchestrator/skills/
 writer) and a fake UI, then drives the callbacks the way the voice loop / HUD would."""
-import os, sys, tempfile, time, types, unittest
+import os
+import sys
+import tempfile
+import time
+import types
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -96,32 +101,29 @@ class MainWiring(unittest.TestCase):
         self.assertTrue(wait_for(lambda: self.ui.calls.count(("state", "idle")) >= 1))
         self.assertIn(("state", "thinking"), self.ui.calls)
 
-    def test_voice_mission_needs_confirmation_then_runs_and_announces(self):
-        self.ui.auto = False
-        n_missions = sum(1 for c in self.ui.calls if c[0] == "mission")
+    def test_unsandboxed_missions_are_blocked_before_graph_execution(self):
+        before = len(GRAPH_STATES)
         self.listener.kw["on_transcript"]("build me a booking app with login")
-        self.assertTrue(wait_for(lambda: any("Shall I proceed" in m[2] for m in self.msgs())))
-        self.assertEqual(sum(1 for c in self.ui.calls if c[0] == "mission"), n_missions)  # nothing started yet
-        self.assertTrue(wait_for(lambda: self.listener.follow_ups >= 1))                  # asked a question -> listens again
-        self.listener.kw["on_transcript"]("yes go ahead")
-        self.assertTrue(wait_for(lambda: sum(1 for c in self.ui.calls if c[0] == "mission") == n_missions + 1))
-        self.assertTrue(wait_for(lambda: any(s["request"] == "build me a booking app with login" for s in GRAPH_STATES)))
-        self.assertIn("Security Audit Cycles: 2", self.ui.result["client_package"])
-        self.assertTrue(wait_for(lambda: any("Mission complete" in m[2] for m in self.msgs())))
+        self.assertTrue(wait_for(lambda: any("disabled" in m[2].lower() or "sandbox" in m[2].lower() for m in self.msgs())))
+        self.assertEqual(len(GRAPH_STATES), before)
+        self.assertFalse(any(c[0] == "mission" for c in self.ui.calls))
 
-    def test_autorun_skips_voice_confirmation(self):
+    def test_autorun_cannot_bypass_mission_sandbox_gate(self):
         self.ui.auto = True
-        n = sum(1 for c in self.ui.calls if c[0] == "mission")
+        before = len(GRAPH_STATES)
         self.listener.kw["on_transcript"]("create a REST api for invoices")
-        self.assertTrue(wait_for(lambda: sum(1 for c in self.ui.calls if c[0] == "mission") == n + 1))
+        self.assertTrue(wait_for(lambda: any("disabled" in m[2].lower() or "sandbox" in m[2].lower() for m in self.msgs())))
+        self.assertEqual(len(GRAPH_STATES), before)
         self.ui.auto = False
 
     def test_clap_wakes_ui_and_pause_toggle(self):
         self.listener.kw["on_double_clap"](); self.assertIn(("wake",), self.ui.calls)
         self.ui.kw["on_toggle_mute_mic"](True); self.assertTrue(self.listener.paused)
 
-    def test_timer_then_silence_is_quiet(self):
+    def test_timer_requires_safe_mode_approval_then_silence_is_quiet(self):
         self.ui.kw["on_hud_message"]("set a timer for 5 minutes")
+        self.assertTrue(wait_for(lambda: any("Safe mode requires approval" in m[2] for m in self.msgs())))
+        self.ui.kw["on_hud_message"]("yes go ahead")
         self.assertTrue(wait_for(lambda: any("Timer set for 5 minutes" in m[2] for m in self.msgs())))
         self.ui.kw["on_hud_message"]("stop")
         n = len(self.msgs()); time.sleep(0.3); self.assertEqual(len(self.msgs()), n)

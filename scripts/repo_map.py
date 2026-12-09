@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Print a bounded, dependency/build-output-free repository map."""
-import argparse, os, subprocess
+import argparse
+import os
 from pathlib import Path
 SKIP={'.git','node_modules','.next','.nuxt','.turbo','dist','build','coverage','.venv','venv','__pycache__','.pytest_cache','.mypy_cache','target','vendor'}
 MANIFESTS={'package.json','pnpm-workspace.yaml','pnpm-lock.yaml','yarn.lock','package-lock.json','pyproject.toml','requirements.txt','Cargo.toml','go.mod','pom.xml','build.gradle','Gemfile','composer.json','Dockerfile','Makefile','AGENTS.md','CLAUDE.md','README.md'}

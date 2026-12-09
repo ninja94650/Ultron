@@ -23,11 +23,12 @@ from core.model_router import ModelRouter
 from core.orchestrator import build_ultron_graph
 from core.logging_setup import setup_logging
 from core.live_session import LiveVoiceSession
+from core.mission_control.bridge import bridge_from_environment
+from core.mission_control.stop import StopController
 from core.persona import honorific, startup_greeting
 from core.scheduler import Reminder, ReminderScheduler
 from core.sentinel import Alert, Sentinel
 from memory.store import MemoryKind, UltronMemoryStore
-from tools.screen_vision import analyze_screen
 from tools.skills_manager import SkillsManager
 from tools.system_tools import build_tools
 from tools.workspace_writer import WorkspaceWriter
@@ -134,7 +135,8 @@ def main(argv: list[str] | None = None) -> None:
         os.environ["VOICE_ENABLED"] = "false"
 
     h = honorific()
-    app = SimpleNamespace(ui=None, listener=None, assistant=None, remote=None)  # late-bound collaborators
+    app = SimpleNamespace(ui=None, listener=None, assistant=None, remote=None, bridge=None)  # late-bound collaborators
+    stop_controller = StopController()
 
     # ---- HUD orb state: speaking > thinking > listening > idle --------------------------------
     flags = {"speaking": False, "listening": False, "inflight": 0}
@@ -228,17 +230,24 @@ def main(argv: list[str] | None = None) -> None:
         return memory_store.import_memories_json(raw_json)
 
     def inspect_screen_now(question: str) -> str:
-        res = analyze_screen(question=question)
-        if res.get("spoken"):
-            voice_engine.speak(res["spoken"])
-        return res.get("analysis", "")
+        return "Screen analysis is temporarily blocked until Mission Control provides a per-capture cloud-transmission consent prompt."
 
     def inspect_for_assistant(question: str, mode: str, reuse_last: bool) -> dict:
-        return analyze_screen(question=question, mode=mode, reuse_last=reuse_last)
+        return {"analysis": "Screen analysis is blocked until explicit per-capture cloud-transmission consent is implemented.", "spoken": ""}
 
     # ---- missions (LangGraph pipeline) --------------------------------------------------------
     def run_mission(request_text: str, target_url: str) -> dict:
         nonlocal latest_workspace
+        # The current legacy graph writes model-generated files and executes project tests
+        # directly on the host. Keep it disabled until a disposable, network-restricted
+        # execution adapter is implemented and registered with Mission Control.
+        return {
+            "project_dir": "",
+            "written_files": [],
+            "client_package": "Mission execution is paused: the isolated code-runner sandbox is not ready. Developer Studio remains available for workspace design work; execution will be enabled after sandbox verification.",
+            "tests_passed": False,
+            "blocked": True,
+        }
         initial_state = {
             "request": request_text,
             "target_url": target_url,
@@ -411,7 +420,9 @@ def main(argv: list[str] | None = None) -> None:
 
     def stop_live_voice() -> None:
         if app.listener is not None:
-            app.listener.set_live_mode(False)
+            set_live_mode = getattr(app.listener, "set_live_mode", None)
+            if callable(set_live_mode):
+                set_live_mode(False)
         live_session.stop()
         voice_engine.interrupt()
 
@@ -534,7 +545,27 @@ def main(argv: list[str] | None = None) -> None:
     )
     app.listener = clap_listener
 
+    def bridge_status() -> dict:
+        return {
+            "engine": "running",
+            "missionControlReady": app.assistant is not None,
+            "developerStudio": {"runnerAvailable": False, "executionEnabled": False},
+            "permissions": {"defaultMode": "safe", "unknownTools": "deny"},
+        }
+
+    def bridge_stop() -> dict:
+        stop_controller.stop("electron_stop_request")
+        stop_live_voice()
+        if app.ui is not None:
+            app.ui.hud_message("alert", "STOP received from the authenticated desktop shell. Active voice I/O was interrupted.")
+        return {"scope": "voice_io", "generation": stop_controller.generation, "executionProcesses": 0}
+
+    bridge = bridge_from_environment(bridge_status, bridge_stop)
+    app.bridge = bridge
+
     def shutdown() -> None:
+        if bridge is not None:
+            bridge.close()
         if remote_server is not None:
             remote_server.stop()
         stop_live_voice()
