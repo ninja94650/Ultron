@@ -118,7 +118,7 @@ Install dependencies, then run the development server.
     $('#line-numbers').innerHTML = source.split('\n').map((_, index) => index + 1).join('<br>');
     $$('.file-row').forEach((row) => row.classList.toggle('selected', row.dataset.file === name));
     $$('.editor-tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.file === name));
-    const type = name.endsWith('.css') ? 'CSS' : name.endsWith('.json') ? 'JSON' : name.endsWith('.md') ? 'Markdown' : 'TypeScript';
+    const type = name.endsWith('.css') ? 'CSS' : name.endsWith('.json') ? 'JSON' : name.endsWith('.md') ? 'Markdown' : name.endsWith('.html') ? 'HTML' : name.endsWith('.js') ? 'JavaScript' : name.endsWith('.py') ? 'Python' : 'TypeScript';
     $('.editor-crumb span:last-child').textContent = type;
   }
 
