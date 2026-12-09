@@ -23,6 +23,8 @@ from core.model_router import ModelRouter
 from core.orchestrator import build_ultron_graph
 from core.logging_setup import setup_logging
 from core.live_session import LiveVoiceSession
+from core.mission_control.bridge import bridge_from_environment
+from core.mission_control.stop import StopController
 from core.persona import honorific, startup_greeting
 from core.scheduler import Reminder, ReminderScheduler
 from core.sentinel import Alert, Sentinel
@@ -133,7 +135,8 @@ def main(argv: list[str] | None = None) -> None:
         os.environ["VOICE_ENABLED"] = "false"
 
     h = honorific()
-    app = SimpleNamespace(ui=None, listener=None, assistant=None, remote=None)  # late-bound collaborators
+    app = SimpleNamespace(ui=None, listener=None, assistant=None, remote=None, bridge=None)  # late-bound collaborators
+    stop_controller = StopController()
 
     # ---- HUD orb state: speaking > thinking > listening > idle --------------------------------
     flags = {"speaking": False, "listening": False, "inflight": 0}
@@ -540,7 +543,27 @@ def main(argv: list[str] | None = None) -> None:
     )
     app.listener = clap_listener
 
+    def bridge_status() -> dict:
+        return {
+            "engine": "running",
+            "missionControlReady": app.assistant is not None,
+            "developerStudio": {"runnerAvailable": False, "executionEnabled": False},
+            "permissions": {"defaultMode": "safe", "unknownTools": "deny"},
+        }
+
+    def bridge_stop() -> dict:
+        stop_controller.stop("electron_stop_request")
+        stop_live_voice()
+        if app.ui is not None:
+            app.ui.hud_message("alert", "STOP received from the authenticated desktop shell. Active voice I/O was interrupted.")
+        return {"scope": "voice_io", "generation": stop_controller.generation, "executionProcesses": 0}
+
+    bridge = bridge_from_environment(bridge_status, bridge_stop)
+    app.bridge = bridge
+
     def shutdown() -> None:
+        if bridge is not None:
+            bridge.close()
         if remote_server is not None:
             remote_server.stop()
         stop_live_voice()
