@@ -33,7 +33,7 @@ class LoopbackBridge:
     ) -> None:
         if len(token) < 32:
             raise ValueError("Bridge token must contain at least 256 bits")
-        if not 1 <= int(port) <= 65535:
+        if not 0 <= int(port) <= 65535:
             raise ValueError("Bridge port is invalid")
         self._token = token.encode("utf-8")
         self._status_provider = status_provider
@@ -150,6 +150,8 @@ def bridge_from_environment(
         port = int(raw_port)
     except ValueError as exc:
         raise RuntimeError("Invalid bridge port") from exc
+    if not 1 <= port <= 65535:
+        raise RuntimeError("Bridge port is invalid")
     bridge = LoopbackBridge(token, port, status_provider, stop_callback)
     bridge.start()
     return bridge
