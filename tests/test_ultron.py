@@ -55,7 +55,12 @@ def make_assistant(llm=None, auto=False, db="mem"):
         screens.append((q, mode, reuse)); return {"analysis": "There is a KeyError on line 42. Fix the dict key. More detail follows."}
     tools = build_tools(mem, sched, sent, inspect_screen=inspect, start_mission=lambda r, u: missions.append((r, u)))
     voice = FakeVoice()
-    asst = UltronAssistant(\n        mem, tools, llm=llm, voice=voice, scheduler=sched, sentinel=sent,\n        auto_confirm=lambda: auto,\n        permission_mode=lambda: PermissionMode.ASSIST,\n        external_data_consent=lambda tool: tool in {\"inspect_screen\", \"read_clipboard\"},\n    )
+    asst = UltronAssistant(
+        mem, tools, llm=llm, voice=voice, scheduler=sched, sentinel=sent,
+        auto_confirm=lambda: auto,
+        permission_mode=lambda: PermissionMode.ASSIST,
+        external_data_consent=lambda tool: tool in {"inspect_screen", "read_clipboard"},
+    )
     return asst, mem, sched, voice, missions, screens
 
 
