@@ -1,12 +1,12 @@
-"""Fail-closed Windows Sandbox runner for Developer Studio.
+"""Fail-closed disposable Windows Sandbox runner for Developer Studio.
 
-Source workspaces are mounted read-only. Only a dedicated temporary output folder
-is writable. Networking, clipboard, vGPU and printer redirection are disabled.
-Execution is unavailable unless Windows Sandbox is installed and explicitly
-enabled by the host; no host-shell fallback exists.
+A private copy of the selected workspace is mounted read/write inside Sandbox;
+the original host workspace is never mapped. Network, clipboard, audio/video,
+vGPU and printer redirection are disabled. No host-shell fallback exists.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -33,59 +33,77 @@ class WindowsSandboxRunner:
         self.max_output_bytes = max(4096, min(int(max_output_bytes), 512_000))
 
     @staticmethod
-    def available() -> bool:
+    def _sandbox_executable() -> str | None:
         if os.name != "nt" or os.getenv("ULTRON_ENABLE_WINDOWS_SANDBOX", "false").lower() != "true":
-            return False
-        system_sandbox = Path(os.getenv("WINDIR", r"C:\\Windows")) / "System32" / "WindowsSandbox.exe"
-        return system_sandbox.is_file() or shutil.which("WindowsSandbox.exe") is not None
+            return None
+        system_sandbox = Path(os.getenv("WINDIR", r"C:\Windows")) / "System32" / "WindowsSandbox.exe"
+        return str(system_sandbox) if system_sandbox.is_file() else shutil.which("WindowsSandbox.exe")
+
+    @classmethod
+    def available(cls) -> bool:
+        return cls._sandbox_executable() is not None
 
     @staticmethod
     def _quote_wsb(value: str) -> str:
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
-    def _make_config(self, workspace: Path, staging: Path, command: Sequence[str]) -> str:
-        # The command is encoded as a JSON argument; no interpolated shell fragments.
+    def _make_config(self, workspace: Path, output: Path, command: Sequence[str]) -> str:
+        # JSON -> base64 -> PowerShell EncodedCommand avoids shell interpolation.
         command_json = json.dumps(list(command), ensure_ascii=True)
-        encoded = __import__("base64").b64encode(command_json.encode("utf-8")).decode("ascii")
+        encoded = base64.b64encode(command_json.encode("utf-8")).decode("ascii")
         bootstrap = (
             "$ErrorActionPreference='Stop'; "
-            "$argsJson=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + encoded + "')); "
-            "$argv=ConvertFrom-Json -AsHashtable $argsJson; "
-            "$p=Start-Process -FilePath $argv[0] -ArgumentList @($argv | Select-Object -Skip 1) "
-            "-WorkingDirectory 'C:\\workspace' -NoNewWindow -Wait -PassThru; "
-            "$p.ExitCode | Set-Content -Encoding ascii 'C:\\output\\exit-code.txt'; "
-            "exit 0"
+            "$raw=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + encoded + "')); "
+            "$argv=ConvertFrom-Json -AsHashtable $raw; $exe=$argv[0]; "
+            "$childArgs=@($argv | Select-Object -Skip 1); "
+            "Push-Location 'C:\\workspace'; "
+            "try { & $exe @childArgs *> 'C:\\output\\stdout.txt'; $code=$LASTEXITCODE } "
+            "catch { $_ | Out-String | Set-Content 'C:\\output\\stdout.txt'; $code=1 } "
+            "finally { Pop-Location }; "
+            "$code | Set-Content -Encoding ascii 'C:\\output\\exit-code.txt'; exit 0"
         )
-        bootstrap_b64 = __import__("base64").b64encode(bootstrap.encode("utf-16le")).decode("ascii")
+        bootstrap_b64 = base64.b64encode(bootstrap.encode("utf-16le")).decode("ascii")
         ps_command = "powershell.exe -NoProfile -NonInteractive -EncodedCommand " + bootstrap_b64
         return (
             "<Configuration><VGpu>Disable</VGpu><Networking>Disable</Networking>"
             "<AudioInput>Disable</AudioInput><VideoInput>Disable</VideoInput>"
             "<ClipboardRedirection>Disable</ClipboardRedirection><PrinterRedirection>Disable</PrinterRedirection>"
             "<MappedFolders>"
-            f'<MappedFolder><HostFolder>{self._quote_wsb(str(workspace))}</HostFolder><SandboxFolder>C:\\workspace</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>'
-            f'<MappedFolder><HostFolder>{self._quote_wsb(str(staging))}</HostFolder><SandboxFolder>C:\\output</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>'
+            f'<MappedFolder><HostFolder>{self._quote_wsb(str(workspace))}</HostFolder><SandboxFolder>C:\\workspace</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>'
+            f'<MappedFolder><HostFolder>{self._quote_wsb(str(output))}</HostFolder><SandboxFolder>C:\\output</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>'
             "</MappedFolders><LogonCommand><Command>" + self._quote_wsb(ps_command) +
             "</Command></LogonCommand></Configuration>"
         )
+
+    @staticmethod
+    def _copy_workspace(source: Path, destination: Path) -> None:
+        for item in source.rglob("*"):
+            if item.is_symlink():
+                raise ValueError("Workspace symlinks are not allowed in sandbox snapshots")
+        shutil.copytree(source, destination, symlinks=False)
 
     def run(self, workspace: str | Path, command: Sequence[str]) -> RunnerResult:
         started = time.monotonic()
         root = Path(workspace).resolve()
         if not root.is_dir() or not command or any(not isinstance(x, str) or not x for x in command):
             return RunnerResult("denied", None, "", 0.0, "Invalid workspace or command")
-        if not self.available():
+        sandbox_exe = self._sandbox_executable()
+        if not sandbox_exe:
             return RunnerResult(
                 "unavailable", None, "", 0.0,
                 "Windows Sandbox is unavailable or not explicitly enabled; no host execution fallback is permitted",
             )
-        with tempfile.TemporaryDirectory(prefix="ultron-sandbox-") as temp:
-            staging = Path(temp).resolve()
-            config = staging / "run.wsb"
-            config.write_text(self._make_config(root, staging, command), encoding="utf-8")
-            try:
+        try:
+            with tempfile.TemporaryDirectory(prefix="ultron-sandbox-") as temp:
+                staging = Path(temp).resolve()
+                working_copy = staging / "workspace"
+                output = staging / "output"
+                output.mkdir()
+                self._copy_workspace(root, working_copy)
+                config = staging / "run.wsb"
+                config.write_text(self._make_config(working_copy, output, command), encoding="utf-8")
                 proc = subprocess.Popen(
-                    ["WindowsSandbox.exe", str(config)],
+                    [sandbox_exe, str(config)],
                     cwd=str(staging), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL, shell=False, close_fds=True,
                 )
@@ -95,14 +113,14 @@ class WindowsSandboxRunner:
                     proc.kill()
                     proc.wait(timeout=5)
                     return RunnerResult("timeout", None, "", time.monotonic() - started, "Sandbox timed out")
-                code_file = staging / "exit-code.txt"
+                code_file = output / "exit-code.txt"
                 exit_code = int(code_file.read_text(encoding="ascii").strip()) if code_file.exists() else None
-                output_file = staging / "stdout.txt"
-                output = output_file.read_bytes()[: self.max_output_bytes].decode("utf-8", "replace") if output_file.exists() else ""
+                output_file = output / "stdout.txt"
+                result_text = output_file.read_bytes()[: self.max_output_bytes].decode("utf-8", "replace") if output_file.exists() else ""
                 return RunnerResult(
                     "completed" if exit_code is not None else "failed",
-                    exit_code, output, time.monotonic() - started,
+                    exit_code, result_text, time.monotonic() - started,
                     "" if exit_code is not None else "Sandbox did not publish an exit code",
                 )
-            except OSError as exc:
-                return RunnerResult("failed", None, "", time.monotonic() - started, type(exc).__name__)
+        except (OSError, ValueError, shutil.Error) as exc:
+            return RunnerResult("denied", None, "", time.monotonic() - started, type(exc).__name__)
