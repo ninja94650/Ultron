@@ -115,7 +115,7 @@ Install dependencies, then run the development server.
     const source = demoFiles[name] || '// This preview file is not available.';
     $('#active-file-name').textContent = name;
     $('#code-content').textContent = source;
-    $('#line-numbers').innerHTML = source.split('\n').map((_, index) => index + 1).join('<br>');
+    $('#line-numbers').textContent = source.split('\\n').map((_, index) => index + 1).join('\\n');
     $$('.file-row').forEach((row) => row.classList.toggle('selected', row.dataset.file === name));
     $$('.editor-tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.file === name));
     const type = name.endsWith('.css') ? 'CSS' : name.endsWith('.json') ? 'JSON' : name.endsWith('.md') ? 'Markdown' : name.endsWith('.html') ? 'HTML' : name.endsWith('.js') ? 'JavaScript' : name.endsWith('.py') ? 'Python' : 'TypeScript';
