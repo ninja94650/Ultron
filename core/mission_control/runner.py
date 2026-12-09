@@ -60,7 +60,7 @@ class WindowsSandboxRunner:
             "try { & $exe @childArgs *> 'C:\\output\\stdout.txt'; $code=$LASTEXITCODE } "
             "catch { $_ | Out-String | Set-Content 'C:\\output\\stdout.txt'; $code=1 } "
             "finally { Pop-Location }; "
-            "$code | Set-Content -Encoding ascii 'C:\\output\\exit-code.txt'; exit 0"
+            "$code | Set-Content -Encoding ascii 'C:\\output\\exit-code.txt'; shutdown.exe /s /t 0; exit 0"
         )
         bootstrap_b64 = base64.b64encode(bootstrap.encode("utf-16le")).decode("ascii")
         ps_command = "powershell.exe -NoProfile -NonInteractive -EncodedCommand " + bootstrap_b64
@@ -77,9 +77,16 @@ class WindowsSandboxRunner:
 
     @staticmethod
     def _copy_workspace(source: Path, destination: Path) -> None:
+        count = 0
+        total_bytes = 0
         for item in source.rglob("*"):
             if item.is_symlink():
                 raise ValueError("Workspace symlinks are not allowed in sandbox snapshots")
+            if item.is_file():
+                count += 1
+                total_bytes += item.stat().st_size
+                if count > 50000 or total_bytes > 1024 * 1024 * 1024:
+                    raise ValueError("Workspace exceeds sandbox snapshot limits")
         shutil.copytree(source, destination, symlinks=False)
 
     def run(self, workspace: str | Path, command: Sequence[str]) -> RunnerResult:
