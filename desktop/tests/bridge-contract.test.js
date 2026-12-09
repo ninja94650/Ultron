@@ -36,14 +36,14 @@ test('STOP UI calls only the approved stop route', () => {
 });
 
 test('Developer Studio lists embedded UI languages and labels Python dependencies accurately', () => {
-  assert.match(html, /HTML<\\/b> 12 screens/);
-  assert.match(html, /CSS<\\/b> embedded/);
-  assert.match(html, /JS<\\/b> embedded/);
-  assert.match(html, /PY<\\/b> dependencies only/);
-  assert.match(html, /MD<\\/b> README/);
+  assert.match(html, /HTML<\/b> 12 screens/);
+  assert.match(html, /CSS<\/b> embedded/);
+  assert.match(html, /JS<\/b> embedded/);
+  assert.match(html, /PY<\/b> dependencies only/);
+  assert.match(html, /MD<\/b> README/);
 });
 
 test('Editor line numbers are rendered as text rather than parsed HTML', () => {
-  assert.match(renderer, /\\$\\('#line-numbers'\\)\\.textContent/);
-  assert.doesNotMatch(renderer, /\\$\\('#line-numbers'\\)\\.innerHTML/);
+  assert.match(renderer, /\$\('#line-numbers'\)\.textContent/);
+  assert.doesNotMatch(renderer, /\$\('#line-numbers'\)\.innerHTML/);
 });
