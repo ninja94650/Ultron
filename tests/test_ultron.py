@@ -198,8 +198,9 @@ class AssistantTests(unittest.TestCase):
         a, mem, *_ = make_assistant(mode=PermissionMode.ASSIST)
         a.handle("remember that my demo is on friday"); self.assertEqual(len(mem.list_memories("user_fact")), 1)
         self.assertIn("friday", a.handle("what do you remember about my demo").text.lower())
-        r = a.handle("forget my demo"); self.assertTrue(r.expects_reply); self.assertEqual(len(mem.list_memories("user_fact")), 1)
-        a.handle("yes"); self.assertEqual(len(mem.list_memories("user_fact")), 0)
+        r = a.handle("forget my demo", "text"); self.assertTrue(r.expects_reply); self.assertEqual(len(mem.list_memories("user_fact")), 1)
+        phrase = r.text.rsplit("type exactly: ", 1)[-1]
+        a.handle(phrase, "text"); self.assertEqual(len(mem.list_memories("user_fact")), 0)
     def test_silence_interrupts_and_is_not_logged(self):
         a, mem, sched, voice, *_ = make_assistant()
         r = a.handle("stop"); self.assertTrue(r.silent); self.assertEqual(voice.interrupted, 1); self.assertEqual(mem.recent_turns(5), [])
