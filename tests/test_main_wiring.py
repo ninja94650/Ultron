@@ -1,6 +1,11 @@
 """Runs the real main() with stubs for modules that were not part of the bundle (router/orchestrator/skills/
 writer) and a fake UI, then drives the callbacks the way the voice loop / HUD would."""
-import os, sys, tempfile, time, types, unittest
+import os
+import sys
+import tempfile
+import time
+import types
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
