@@ -192,6 +192,22 @@ Install dependencies, then run the development server.
     }
   });
 
+  const stopButton = $('#emergency-stop');
+  if (stopButton) {
+    stopButton.addEventListener('click', async () => {
+      stopButton.disabled = true;
+      try {
+        const result = await window.ultronDesktop.request({ method: 'POST', path: '/v1/stop' });
+        const scope = result && result.result ? result.result.scope : 'unknown';
+        showToast('STOP acknowledged: ' + scope + '. No code-runner process is active.');
+      } catch (error) {
+        showToast('STOP could not be confirmed: ' + String(error.message || error));
+      } finally {
+        stopButton.disabled = false;
+      }
+    });
+  }
+
   $('#send-prompt').addEventListener('click', sendPrompt);
   $('#agent-prompt').addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -253,11 +269,19 @@ Install dependencies, then run the development server.
       return;
     }
     try {
-      const status = await host.getStatus();
-      renderEngineStatus(status.engine);
-      if (status.updater) {
-        $('#update-state').textContent = String(status.updater.state || 'unknown').toUpperCase();
-        $('#update-label').textContent = status.updater.message || 'Desktop update service';
+      const hostStatus = await host.getStatus();
+      let status = null;
+      if (typeof host.request === 'function' && hostStatus.bridgeReady) {
+        const response = await host.request({ method: 'GET', path: '/v1/status' });
+        status = response.status || null;
+      }
+      renderEngineStatus(hostStatus.engine);
+      if (status && status.developerStudio) {
+        $('#engine-detail').textContent = status.developerStudio.runnerAvailable ? 'Bridge ready · sandbox runner available' : 'Bridge ready · execution safely disabled';
+      }
+      if (hostStatus.updater) {
+        $('#update-state').textContent = String(hostStatus.updater.state || 'unknown').toUpperCase();
+        $('#update-label').textContent = hostStatus.updater.message || 'Desktop update service';
       }
     } catch {
       $('#engine-label').textContent = 'ENGINE STATUS UNAVAILABLE';
