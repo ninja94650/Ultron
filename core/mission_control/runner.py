@@ -36,7 +36,8 @@ class WindowsSandboxRunner:
     def available() -> bool:
         if os.name != "nt" or os.getenv("ULTRON_ENABLE_WINDOWS_SANDBOX", "false").lower() != "true":
             return False
-        return shutil.which("WindowsSandbox.exe") is not None
+        system_sandbox = Path(os.getenv("WINDIR", r"C:\\Windows")) / "System32" / "WindowsSandbox.exe"
+        return system_sandbox.is_file() or shutil.which("WindowsSandbox.exe") is not None
 
     @staticmethod
     def _quote_wsb(value: str) -> str:
