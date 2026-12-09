@@ -10,3 +10,10 @@
 }
 .button-stop:hover { background: rgba(160, 25, 45, .38); }
 .button-stop:disabled { opacity: .55; cursor: wait; }
+
+
+/* Compact, scannable language inventory for the supplied front-end UI package. */
+.language-meta { flex-wrap: wrap; gap: 7px 12px; }
+.language-meta .meta-item { white-space: nowrap; }
+.language-meta .meta-item b { color: #75d9ed; font-size: 8px; letter-spacing: .06em; }
+.line-numbers { white-space: pre-line; }
