@@ -420,7 +420,9 @@ def main(argv: list[str] | None = None) -> None:
 
     def stop_live_voice() -> None:
         if app.listener is not None:
-            app.listener.set_live_mode(False)
+            set_live_mode = getattr(app.listener, "set_live_mode", None)
+            if callable(set_live_mode):
+                set_live_mode(False)
         live_session.stop()
         voice_engine.interrupt()
 
