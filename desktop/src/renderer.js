@@ -260,6 +260,23 @@ Install dependencies, then run the development server.
     if (event.key === 'Escape') closeModal();
   });
 
+  let engineStatusSubscription = null;
+  let updateStatusSubscription = null;
+
+  async function refreshBridgeStatus() {
+    const host = window.ultronDesktop;
+    if (!host || typeof host.request !== 'function') return;
+    try {
+      const response = await host.request({ method: 'GET', path: '/v1/status' });
+      const status = response.status || {};
+      if (status.developerStudio) {
+        $('#engine-detail').textContent = status.developerStudio.runnerAvailable
+          ? 'Bridge ready · sandbox runner available'
+          : 'Bridge ready · isolated execution not enabled';
+      }
+    } catch { /* bridge readiness may still be pending */ }
+  }
+
   async function syncDesktopStatus() {
     const host = window.ultronDesktop;
     if (!host || typeof host.getStatus !== 'function') {
@@ -287,11 +304,14 @@ Install dependencies, then run the development server.
       $('#engine-label').textContent = 'ENGINE STATUS UNAVAILABLE';
       $('#engine-detail').textContent = 'Could not read desktop status';
     }
-    if (typeof host.onEngineStatus === 'function') {
-      host.onEngineStatus((data) => renderEngineStatus(data && data.state));
+    if (typeof host.onEngineStatus === 'function' && !engineStatusSubscription) {
+      engineStatusSubscription = host.onEngineStatus((data) => {
+        renderEngineStatus(data && data.state);
+        if (data && data.bridgeReady) void refreshBridgeStatus();
+      });
     }
-    if (typeof host.onUpdateStatus === 'function') {
-      host.onUpdateStatus((data) => {
+    if (typeof host.onUpdateStatus === 'function' && !updateStatusSubscription) {
+      updateStatusSubscription = host.onUpdateStatus((data) => {
         $('#update-state').textContent = String((data && data.state) || 'unknown').toUpperCase();
         $('#update-label').textContent = (data && data.message) || 'Desktop update service';
       });
