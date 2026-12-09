@@ -118,7 +118,10 @@ class OrchestratorAndToolsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             skill_dir = Path(tmp) / "sample-skill"
             skill_dir.mkdir()
-            (skill_dir / "SKILL.md").write_text(\n                "---\\ndescription: A deterministic fixture skill\\n---\\n# Sample\\n",\n                encoding="utf-8",\n            )
+            (skill_dir / "SKILL.md").write_text(
+                "---\ndescription: A deterministic fixture skill\n---\n# Sample\n",
+                encoding="utf-8",
+            )
             mgr = SkillsManager(tmp)
             status = mgr.sync_skills()
             self.assertEqual(status["skills_count"], 1)
