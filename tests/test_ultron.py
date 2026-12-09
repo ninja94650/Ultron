@@ -20,6 +20,7 @@ from core.scheduler import ReminderScheduler
 from core.sentinel import Sentinel, Sample
 from core.assistant import UltronAssistant, extract_json_object
 from core.chat_llm import LLMUnavailable
+from core.mission_control import PermissionMode
 from tools.system_tools import build_tools, normalize_url
 from voice.tts_engine import UltronVoiceEngine, split_into_chunks
 
@@ -54,7 +55,7 @@ def make_assistant(llm=None, auto=False, db="mem"):
         screens.append((q, mode, reuse)); return {"analysis": "There is a KeyError on line 42. Fix the dict key. More detail follows."}
     tools = build_tools(mem, sched, sent, inspect_screen=inspect, start_mission=lambda r, u: missions.append((r, u)))
     voice = FakeVoice()
-    asst = UltronAssistant(mem, tools, llm=llm, voice=voice, scheduler=sched, sentinel=sent, auto_confirm=lambda: auto)
+    asst = UltronAssistant(\n        mem, tools, llm=llm, voice=voice, scheduler=sched, sentinel=sent,\n        auto_confirm=lambda: auto,\n        permission_mode=lambda: PermissionMode.ASSIST,\n        external_data_consent=lambda tool: tool in {\"inspect_screen\", \"read_clipboard\"},\n    )
     return asst, mem, sched, voice, missions, screens
 
 
