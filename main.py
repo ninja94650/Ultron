@@ -122,6 +122,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--no-voice", action="store_true", help="disable microphone and speech")
     parser.add_argument("--no-sentinel", action="store_true", help="disable background monitoring")
     parser.add_argument("--no-greeting", action="store_true", help="skip the spoken startup greeting")
+    parser.add_argument("--web", action="store_true", help="start the Web GUI server and open in browser")
+    parser.add_argument("--web-port", type=int, default=8765, help="port for the Web GUI server (default: 8765)")
     args = parser.parse_args(argv)
 
     if args.diagnostics:
@@ -465,7 +467,23 @@ def main(argv: list[str] | None = None) -> None:
     )
     app.listener = clap_listener
 
+    web_server = None
+    if args.web:
+        import webbrowser
+        from core.web_server import WebGUIServer
+
+        dist_dir = Path(__file__).resolve().parent / "gui" / "dist"
+        web_server = WebGUIServer(
+            dist_dir=dist_dir,
+            on_command=lambda prompt: assistant.handle(prompt, source="web").text,
+            port=args.web_port,
+        )
+        web_server.start()
+        webbrowser.open(web_server.url)
+
     def shutdown() -> None:
+        if web_server is not None:
+            web_server.stop()
         stop_live_voice()
         clap_listener.stop()
         scheduler.stop()

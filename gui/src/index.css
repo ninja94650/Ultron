@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-success: #34D399;
+  --color-on-success: #052E16;
+  --color-warning: #FBBF24;
+  --color-on-warning: #451A03;
+  --color-neon-amber: #FF9E2C;
+  --color-neon-cyan: #22D3EE;
+
+  --color-dark-primary: #E4E4EE;
+  --color-dark-on-primary: #090910;
+  --color-dark-primary-container: #1E1E2E;
+  --color-dark-on-primary-container: #F4F4FA;
+  --color-dark-secondary: #C4C6D8;
+  --color-dark-on-secondary: #0A0A12;
+  --color-dark-secondary-container: #1A1A28;
+  --color-dark-on-secondary-container: #EAEAF5;
+  --color-dark-tertiary: #D0D2E2;
+  --color-dark-on-tertiary: #0B0B14;
+  --color-dark-tertiary-container: #1B1B2A;
+  --color-dark-on-tertiary-container: #EFEFF8;
+  --color-dark-error: #FFB4AB;
+  --color-dark-on-error: #690005;
+  --color-dark-error-container: #93000A;
+  --color-dark-on-error-container: #FFDAD6;
+  --color-dark-background: #040408;
+  --color-dark-on-background: #EAEAF4;
+  --color-dark-surface: #040408;
+  --color-dark-surface-dim: #030306;
+  --color-dark-surface-bright: #161622;
+  --color-dark-surface-container-lowest: #020205;
+  --color-dark-surface-container-low: #07070D;
+  --color-dark-surface-container: #0B0B14;
+  --color-dark-surface-container-high: #11111D;
+  --color-dark-surface-container-highest: #181828;
+  --color-dark-on-surface: #EAEAF4;
+  --color-dark-surface-variant: #181828;
+  --color-dark-on-surface-variant: #9B9CB2;
+  --color-dark-outline: #73748A;
+  --color-dark-outline-variant: #1E1E2E;
+  --color-dark-inverse-surface: #EAEAF4;
+  --color-dark-inverse-on-surface: #0B0B14;
+  --color-dark-inverse-primary: #3A3A52;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 12px;
+  --spacing-gutter-lg: 16px;
+  --spacing-gutter-xl: 24px;
+  --spacing-section: 32px;
+  --spacing-page-margin: 16px;
+
+  --font-display: "Sora", sans-serif;
+  --font-headline: "Sora", sans-serif;
+  --font-title: "Geist", sans-serif;
+  --font-body: "Geist", sans-serif;
+  --font-label: "Geist", sans-serif;
+  --font-mono: "Geist Mono", monospace;
+}
+
+@layer base {
+  body {
+    background-color: #040408;
+    color: #EAEAF4;
+    background-attachment: fixed;
+    text-shadow: 0 0 8px rgba(228, 228, 238, 0.22);
+    font-family: "Geist", sans-serif;
+  }
+
+  h1, h2, h3, .font-headline {
+    color: #F4F4FA;
+    text-shadow:
+      0 1px 0 rgba(120, 122, 148, 0.75),
+      0 0 8px rgba(244, 244, 250, 0.5),
+      0 0 18px rgba(200, 204, 235, 0.28);
+  }
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+/* Luminous active / selected border & glow matching Stitch galaxy-fx */
+[aria-current="page"],
+[aria-selected="true"],
+.star-selected {
+  border-color: rgba(228, 228, 244, 0.36) !important;
+  box-shadow:
+    0 0 6px rgba(232, 232, 248, 0.22),
+    0 0 12px rgba(190, 194, 224, 0.12),
+    inset 0 0 4px rgba(255, 255, 255, 0.06) !important;
+  text-shadow: none !important;
+}
+
+[aria-current="page"] *,
+[aria-selected="true"] *,
+.star-selected * {
+  text-shadow: none !important;
+}
+
+/* Custom typography helper classes matching Stitch config */
+.text-display-md { font-size: 36px; line-height: 42px; letter-spacing: -0.5px; font-weight: 600; }
+.text-headline-lg { font-size: 24px; line-height: 30px; letter-spacing: -0.25px; font-weight: 600; }
+.text-headline-md { font-size: 18px; line-height: 24px; letter-spacing: -0.15px; font-weight: 600; }
+.text-title-md { font-size: 15px; line-height: 20px; letter-spacing: 0px; font-weight: 600; }
+.text-body-md { font-size: 14px; line-height: 20px; letter-spacing: 0px; font-weight: 400; }
+.text-body-sm { font-size: 12px; line-height: 16px; letter-spacing: 0px; font-weight: 400; }
+.text-label-lg { font-size: 13px; line-height: 18px; letter-spacing: 0.1px; font-weight: 500; }
+.text-label-sm { font-size: 12px; line-height: 16px; letter-spacing: 0.2px; font-weight: 500; }
+.text-mono-lg { font-size: 20px; line-height: 26px; letter-spacing: -0.25px; font-weight: 600; }
+.text-mono-md { font-size: 13px; line-height: 18px; letter-spacing: 0px; font-weight: 500; }
+.text-mono-sm { font-size: 12px; line-height: 16px; letter-spacing: 0.1px; font-weight: 400; }
+
+/* Light mode code editor override for Developer Studio */
+.editor-light {
+  background-color: #F4F5F8 !important;
+  color: #161822 !important;
+  text-shadow: none !important;
+}
+.editor-light * {
+  text-shadow: none !important;
+}
+.editor-light .code-line-num { color: #6B7280 !important; }
+.editor-light .code-kw { color: #6D28D9 !important; }
+.editor-light .code-fn { color: #0369A1 !important; }
+.editor-light .code-str { color: #047857 !important; }
+.editor-light .code-cm { color: #6B7280 !important; }

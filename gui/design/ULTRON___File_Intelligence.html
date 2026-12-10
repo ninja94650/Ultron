@@ -1,0 +1,287 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ULTRON — File Intelligence</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="0a1b816cc31ada65===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#34D399',
+        'on-success': '#052E16',
+        'warning': '#FBBF24',
+        'on-warning': '#451A03',
+        'neon-amber': '#FF9E2C',
+        'neon-cyan': '#22D3EE',
+        'light-primary': '#006877',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#22D3EE',
+        'light-on-primary-container': '#005763',
+        'light-secondary': '#0058BE',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#2170E4',
+        'light-on-secondary-container': '#FEFCFF',
+        'light-tertiary': '#6D3BD7',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#CBB5FF',
+        'light-on-tertiary-container': '#5D24C6',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F9F9FF',
+        'light-on-background': '#171C25',
+        'light-surface': '#F9F9FF',
+        'light-surface-dim': '#D6D9E7',
+        'light-surface-bright': '#F9F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F3FF',
+        'light-surface-container': '#EAEDFB',
+        'light-surface-container-high': '#E5E8F5',
+        'light-surface-container-highest': '#DFE2F0',
+        'light-on-surface': '#171C25',
+        'light-surface-variant': '#D7E5E9',
+        'light-on-surface-variant': '#3C494C',
+        'light-outline': '#6C797D',
+        'light-outline-variant': '#BBC9CD',
+        'light-inverse-surface': '#2C303B',
+        'light-inverse-on-surface': '#EDF0FE',
+        'light-inverse-primary': '#2FD9F4',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#E4E4EE',
+        'dark-on-primary': '#090910',
+        'dark-primary-container': '#1E1E2E',
+        'dark-on-primary-container': '#F4F4FA',
+        'dark-secondary': '#C4C6D8',
+        'dark-on-secondary': '#0A0A12',
+        'dark-secondary-container': '#1A1A28',
+        'dark-on-secondary-container': '#EAEAF5',
+        'dark-tertiary': '#D0D2E2',
+        'dark-on-tertiary': '#0B0B14',
+        'dark-tertiary-container': '#1B1B2A',
+        'dark-on-tertiary-container': '#EFEFF8',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#040408',
+        'dark-on-background': '#EAEAF4',
+        'dark-surface': '#040408',
+        'dark-surface-dim': '#030306',
+        'dark-surface-bright': '#161622',
+        'dark-surface-container-lowest': '#020205',
+        'dark-surface-container-low': '#07070D',
+        'dark-surface-container': '#0B0B14',
+        'dark-surface-container-high': '#11111D',
+        'dark-surface-container-highest': '#181828',
+        'dark-on-surface': '#EAEAF4',
+        'dark-surface-variant': '#181828',
+        'dark-on-surface-variant': '#9B9CB2',
+        'dark-outline': '#73748A',
+        'dark-outline-variant': '#0B0B14',
+        'dark-inverse-surface': '#EAEAF4',
+        'dark-inverse-on-surface': '#0B0B14',
+        'dark-inverse-primary': '#3A3A52',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Sora"', 'sans-serif'],
+        'headline': ['"Sora"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-lg': ['20px', { lineHeight: '26px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&amp;family=Geist:wght@400;500;600&amp;family=Sora:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+  <style id="galaxy-fx">
+    body {
+      background-color: #040408;
+      background-attachment: fixed;
+      text-shadow: 0 0 8px rgba(228, 228, 238, 0.22);
+    }
+    body > .min-h-screen {
+      background-color: transparent !important;
+    }
+    *, *::before, *::after {
+      border-color: transparent !important;
+    }
+    h1, h2, h3, .font-headline {
+      color: #F4F4FA;
+      text-shadow:
+        0 1px 0 rgba(120, 122, 148, 0.75),
+        0 0 8px rgba(244, 244, 250, 0.5),
+        0 0 18px rgba(200, 204, 235, 0.28);
+    }
+    [aria-current="page"],
+    [aria-selected="true"],
+    .star-selected,
+    input[type="checkbox"]:checked,
+    input[type="radio"]:checked {
+      border-color: rgba(228, 228, 244, 0.36) !important;
+      box-shadow:
+        0 0 6px rgba(232, 232, 248, 0.22),
+        0 0 12px rgba(190, 194, 224, 0.12),
+        inset 0 0 4px rgba(255, 255, 255, 0.06) !important;
+    }
+    [aria-current="page"],
+    [aria-selected="true"],
+    .star-selected,
+    [aria-current="page"] *,
+    [aria-selected="true"] *,
+    .star-selected * {
+      text-shadow: none !important;
+    }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+  <div class="min-h-screen flex bg-dark-surface relative">
+    <canvas id="starfield" class="pointer-events-none fixed inset-0 w-full h-full z-0" aria-hidden="true"></canvas>
+    <aside class="relative z-10 w-60 shrink-0 min-h-screen bg-dark-surface-container-low/70 flex flex-col justify-between p-gutter-md">
+      <div class="flex flex-col gap-gutter-lg">
+        <div class="flex items-center gap-gutter-sm px-gutter-xs">
+          <div class="w-8 h-8 rounded bg-dark-surface-container-high border border-dark-primary-container/50 flex items-center justify-center shrink-0 overflow-hidden"><img src="https://lh3.googleusercontent.com/aida/ALJJyrD-_S5MpOTB2YZr7ZDnoG_t2D8Wgza1lfRGFXkXx_vroOftgbckMAOSMTzC6jMuwT6U7iDPLlanzeKEb2mlndzamoaMn__kA2_f5RIwxgcmcHMBmwl59q5Ak8XtgJqmlZLOKAvXb85R9fKno-73Iv6Gk3n6iOiZaVRVFx-fNRjtFP0nTy388MHtkSdSDWWmoMNIExTiLD9DnD0L89McW8c0wl_cZMV7IKhVtS6n7aY-qccntLFJjEDEwVI" alt="ULTRON logo" class="w-full h-full object-cover" data-stitch-original-src="7f5985db588d3936===../../uploads/5d86c8f4946b2739cea3ff5484bd3468-9b14b0.jpg"></div>
+          <div class="flex flex-col"><span class="font-headline text-title-md text-dark-on-surface">ULTRON</span><span class="font-mono text-mono-sm text-dark-primary">LOCAL OS · v2.4</span></div>
+        </div>
+        <nav aria-label="Primary navigation" class="flex flex-col gap-gutter-xs">
+          <a href="../command-center/CommandCenter.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">orbit</span><span class="font-label text-label-lg">Command Center</span></a>
+          <a href="../ai-chat/AiChat.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">chat_bubble</span><span class="font-label text-label-lg">AI Chat</span></a>
+          <a href="../voice-assistant/VoiceAssistant.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">graphic_eq</span><span class="font-label text-label-lg">Voice Assistant</span></a>
+          <a href="../developer-studio/DeveloperStudio.html" class="flex items-center justify-between gap-gutter-xs px-gutter-sm py-gutter-sm rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container"><span class="flex items-center gap-gutter-sm"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">terminal</span><span class="font-label text-label-lg">Developer Studio</span></span><span class="px-gutter-xs py-0.5 rounded bg-dark-primary-container text-dark-on-primary-container font-mono text-mono-sm">New</span></a>
+          <a href="../workflows/Workflows.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">account_tree</span><span class="font-label text-label-lg">Workflows</span></a>
+          <a href="../tools-connectors/ToolsConnectors.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">extension</span><span class="font-label text-label-lg">Tools &amp; Connectors</span></a>
+          <a href="../knowledge-memory/KnowledgeMemory.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">psychology</span><span class="font-label text-label-lg">Knowledge &amp; Memory</span></a>
+          <a href="../file-intelligence/FileIntelligence.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded bg-dark-surface-container-high text-dark-primary border border-dark-primary-container/40"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_open</span><span class="font-label text-label-lg">File Intelligence</span></a>
+          <a href="../screen-vision/ScreenVision.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">screenshot_monitor</span><span class="font-label text-label-lg">Screen Vision</span></a>
+          <a href="../activity-history/ActivityHistory.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">history</span><span class="font-label text-label-lg">Activity History</span></a>
+          <a href="../security-center/SecurityCenter.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">shield_lock</span><span class="font-label text-label-lg">Security Center</span></a>
+          <a href="../settings/Settings.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span><span class="font-label text-label-lg">Settings</span></a>
+        </nav>
+      </div>
+      <div class="p-gutter-sm rounded bg-dark-surface-container border border-dark-outline-variant/40 flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-[18px] text-dark-tertiary" aria-hidden="true">smartphone</span>
+        <div class="flex flex-col"><span class="font-label text-label-sm text-dark-on-surface">Phone Companion</span><span class="font-mono text-mono-sm text-dark-on-surface-variant">Standby · Encrypted</span></div>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="sticky top-0 z-20 bg-dark-surface-container-low/90 border-b border-dark-outline-variant/40 px-gutter-xl py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+        <h1 class="font-headline text-headline-md text-dark-on-surface">File Intelligence</h1>
+        <input type="search" placeholder="Search indexed documents..." class="w-64 rounded bg-dark-surface-container border border-dark-outline-variant/50 text-body-sm text-dark-on-surface placeholder:text-dark-on-surface-variant">
+      </header>
+
+      <main class="flex-1 p-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+        <section class="lg:col-span-7 flex flex-col gap-gutter-lg">
+          <div class="p-gutter-xl rounded-lg border border-dashed border-dark-primary-container/50 bg-dark-surface-container-lowest flex flex-col items-center text-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[28px] text-dark-primary" aria-hidden="true">upload_file</span>
+            <h2 class="font-headline text-headline-md text-dark-on-surface">Drop documents for local indexing</h2>
+            <p class="font-body text-body-sm text-dark-on-surface-variant">PDF, DOCX, Markdown, and TypeScript files processed locally.</p>
+          </div>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <article class="p-gutter-md rounded-md bg-dark-surface-container border border-dark-primary-container/40 flex items-center justify-between">
+              <div class="flex flex-col"><span class="font-title text-title-md text-dark-on-surface">Architecture_v4.pdf</span><span class="font-mono text-mono-sm text-dark-on-surface-variant">2.4 MB · Indexed</span></div>
+              <span class="font-mono text-mono-sm text-success">Ready</span>
+            </article>
+            <article class="p-gutter-md rounded-md bg-dark-surface-container border border-dark-outline-variant/40 flex items-center justify-between">
+              <div class="flex flex-col"><span class="font-title text-title-md text-dark-on-surface">Q4_Security_Audit.docx</span><span class="font-mono text-mono-sm text-dark-on-surface-variant">840 KB · Extracting</span></div>
+              <span class="font-mono text-mono-sm text-dark-primary">68%</span>
+            </article>
+          </div>
+        </section>
+
+        <aside class="lg:col-span-5 rounded-md bg-dark-surface-container-low border border-dark-outline-variant/40 p-gutter-lg flex flex-col gap-gutter-md">
+          <h2 class="font-headline text-headline-md text-dark-primary">AI Summary · Architecture_v4.pdf</h2>
+          <p class="font-body text-body-md text-dark-on-surface text-pretty">Defines the Electron preload IPC contract, Python FastAPI worker lifecycle, and zero-trust tool approval boundaries.</p>
+          <div class="flex items-center gap-gutter-sm">
+            <button type="button" class="px-gutter-md py-gutter-xs rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-lg cursor-pointer">Extract Key Entities</button>
+            <button type="button" class="px-gutter-md py-gutter-xs rounded bg-dark-surface-container-high border border-dark-outline-variant/50 text-dark-on-surface font-label text-label-lg cursor-pointer">Save to Memory</button>
+          </div>
+        </aside>
+      </main>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const sf = document.getElementById('starfield');
+      if (sf) {
+        const sctx = sf.getContext('2d');
+        const drawStars = function () {
+          sf.width = window.innerWidth;
+          sf.height = window.innerHeight;
+          sctx.clearRect(0, 0, sf.width, sf.height);
+          for (let i = 0; i < 180; i++) {
+            const x = ((i * 7919 + 104729) % 10000) / 10000 * sf.width;
+            const y = ((i * 6271 + 324528) % 10000) / 10000 * sf.height;
+            const r = (i % 7 === 0) ? 1.6 : ((i % 3 === 0) ? 1.1 : 0.75);
+            const alpha = 0.25 + ((i * 37) % 70) / 100;
+            sctx.fillStyle = 'rgba(240, 240, 252, ' + alpha.toFixed(2) + ')';
+            sctx.beginPath();
+            sctx.arc(x, y, r, 0, Math.PI * 2);
+            sctx.fill();
+          }
+        };
+        drawStars();
+        window.addEventListener('resize', drawStars);
+      }
+    })();
+  </script>
+
+
+</body></html>

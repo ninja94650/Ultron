@@ -1,0 +1,10 @@
+{
+  "name": "ULTRON Local OS",
+  "description": "Local-first AI operating system command center with 3D holographic neural bot core, developer studio, workflows, memory vault, and zero-trust security controls.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,711 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ULTRON — 3D Boot &amp; Bot Core</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="0a1b816cc31ada65===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#34D399',
+        'on-success': '#052E16',
+        'warning': '#FBBF24',
+        'on-warning': '#451A03',
+        'neon-amber': '#FF9E2C',
+        'neon-cyan': '#22D3EE',
+        'light-primary': '#006877',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#22D3EE',
+        'light-on-primary-container': '#005763',
+        'light-secondary': '#0058BE',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#2170E4',
+        'light-on-secondary-container': '#FEFCFF',
+        'light-tertiary': '#6D3BD7',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#CBB5FF',
+        'light-on-tertiary-container': '#5D24C6',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F9F9FF',
+        'light-on-background': '#171C25',
+        'light-surface': '#F9F9FF',
+        'light-surface-dim': '#D6D9E7',
+        'light-surface-bright': '#F9F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F3FF',
+        'light-surface-container': '#EAEDFB',
+        'light-surface-container-high': '#E5E8F5',
+        'light-surface-container-highest': '#DFE2F0',
+        'light-on-surface': '#171C25',
+        'light-surface-variant': '#D7E5E9',
+        'light-on-surface-variant': '#3C494C',
+        'light-outline': '#6C797D',
+        'light-outline-variant': '#BBC9CD',
+        'light-inverse-surface': '#2C303B',
+        'light-inverse-on-surface': '#EDF0FE',
+        'light-inverse-primary': '#2FD9F4',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#E4E4EE',
+        'dark-on-primary': '#090910',
+        'dark-primary-container': '#1E1E2E',
+        'dark-on-primary-container': '#F4F4FA',
+        'dark-secondary': '#C4C6D8',
+        'dark-on-secondary': '#0A0A12',
+        'dark-secondary-container': '#1A1A28',
+        'dark-on-secondary-container': '#EAEAF5',
+        'dark-tertiary': '#D0D2E2',
+        'dark-on-tertiary': '#0B0B14',
+        'dark-tertiary-container': '#1B1B2A',
+        'dark-on-tertiary-container': '#EFEFF8',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#040408',
+        'dark-on-background': '#EAEAF4',
+        'dark-surface': '#040408',
+        'dark-surface-dim': '#030306',
+        'dark-surface-bright': '#161622',
+        'dark-surface-container-lowest': '#020205',
+        'dark-surface-container-low': '#07070D',
+        'dark-surface-container': '#0B0B14',
+        'dark-surface-container-high': '#11111D',
+        'dark-surface-container-highest': '#181828',
+        'dark-on-surface': '#EAEAF4',
+        'dark-surface-variant': '#181828',
+        'dark-on-surface-variant': '#9B9CB2',
+        'dark-outline': '#73748A',
+        'dark-outline-variant': '#0B0B14',
+        'dark-inverse-surface': '#EAEAF4',
+        'dark-inverse-on-surface': '#0B0B14',
+        'dark-inverse-primary': '#3A3A52',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Sora"', 'sans-serif'],
+        'headline': ['"Sora"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-lg': ['20px', { lineHeight: '26px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&amp;family=Geist:wght@400;500;600&amp;family=Sora:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+  <style id="galaxy-fx">
+    body {
+      background-color: #040408;
+      background-attachment: fixed;
+      text-shadow: 0 0 8px rgba(228, 228, 238, 0.22);
+    }
+    body > .min-h-screen {
+      background-color: transparent !important;
+    }
+    *, *::before, *::after {
+      border-color: transparent !important;
+    }
+    h1, h2, h3, .font-headline {
+      color: #F4F4FA;
+      text-shadow:
+        0 1px 0 rgba(120, 122, 148, 0.75),
+        0 0 8px rgba(244, 244, 250, 0.5),
+        0 0 18px rgba(200, 204, 235, 0.28);
+    }
+    [aria-current="page"],
+    [aria-selected="true"],
+    .star-selected,
+    input[type="checkbox"]:checked,
+    input[type="radio"]:checked {
+      border-color: rgba(228, 228, 244, 0.36) !important;
+      box-shadow:
+        0 0 6px rgba(232, 232, 248, 0.22),
+        0 0 12px rgba(190, 194, 224, 0.12),
+        inset 0 0 4px rgba(255, 255, 255, 0.06) !important;
+    }
+    [aria-current="page"],
+    [aria-selected="true"],
+    .star-selected,
+    [aria-current="page"] *,
+    [aria-selected="true"] *,
+    .star-selected * {
+      text-shadow: none !important;
+    }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased selection:bg-dark-primary-container selection:text-dark-on-primary-container">
+  <div class="min-h-screen flex flex-col justify-between bg-dark-surface p-gutter-xl relative overflow-hidden">
+    <canvas id="starfield" class="pointer-events-none fixed inset-0 w-full h-full z-0" aria-hidden="true"></canvas>
+    <canvas id="ultron-3d-canvas" class="pointer-events-none fixed inset-0 w-full h-full z-[1]" aria-label="Animated 3D orange ULTRON neural bot core"></canvas>
+
+    <!-- Top HUD Framing Bar (Inspired by reference) -->
+    <header class="relative z-10 flex flex-wrap items-center justify-between gap-gutter-md border-b border-dark-outline-variant/50 pb-gutter-md">
+      <div class="flex items-center gap-gutter-md">
+        <div class="w-9 h-9 rounded bg-dark-surface-container border border-dark-primary/50 flex items-center justify-center shrink-0 overflow-hidden">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrD-_S5MpOTB2YZr7ZDnoG_t2D8Wgza1lfRGFXkXx_vroOftgbckMAOSMTzC6jMuwT6U7iDPLlanzeKEb2mlndzamoaMn__kA2_f5RIwxgcmcHMBmwl59q5Ak8XtgJqmlZLOKAvXb85R9fKno-73Iv6Gk3n6iOiZaVRVFx-fNRjtFP0nTy388MHtkSdSDWWmoMNIExTiLD9DnD0L89McW8c0wl_cZMV7IKhVtS6n7aY-qccntLFJjEDEwVI" alt="ULTRON logo" class="w-full h-full object-cover" data-stitch-original-src="7f5985db588d3936===../../uploads/5d86c8f4946b2739cea3ff5484bd3468-9b14b0.jpg">
+        </div>
+        <div class="flex flex-col">
+          <h1 class="font-headline text-headline-md text-dark-on-surface tracking-wide">ULTRON CORE · BOOT SEQUENCE</h1>
+          <span class="font-mono text-mono-sm text-dark-primary tabular-nums">LOCAL OS v2.4 · ZERO-TRUST SANDBOX</span>
+        </div>
+      </div>
+
+      <!-- Interactive Bot State Switcher -->
+      <div class="flex flex-wrap items-center gap-gutter-xs p-gutter-xs rounded bg-dark-surface-container border border-dark-outline-variant/50" role="group" aria-label="Bot animation state">
+        <button type="button" data-bot-state="booting" class="bot-state-btn star-selected px-gutter-md py-gutter-xs rounded-sm bg-dark-primary-container text-dark-on-primary-container border border-dark-primary/60 font-mono text-mono-sm font-medium cursor-pointer">Booting</button>
+        <button type="button" data-bot-state="idle" class="bot-state-btn px-gutter-md py-gutter-xs rounded-sm text-dark-on-surface-variant hover:text-dark-primary font-mono text-mono-sm cursor-pointer">Idle</button>
+        <button type="button" data-bot-state="listening" class="bot-state-btn px-gutter-md py-gutter-xs rounded-sm text-dark-on-surface-variant hover:text-dark-primary font-mono text-mono-sm cursor-pointer">Listening</button>
+        <button type="button" data-bot-state="thinking" class="bot-state-btn px-gutter-md py-gutter-xs rounded-sm text-dark-on-surface-variant hover:text-dark-primary font-mono text-mono-sm cursor-pointer">Thinking</button>
+        <button type="button" data-bot-state="speaking" class="bot-state-btn px-gutter-md py-gutter-xs rounded-sm text-dark-on-surface-variant hover:text-dark-primary font-mono text-mono-sm cursor-pointer">Speaking</button>
+      </div>
+    </header>
+
+    <!-- Center 3D Orange Holographic Bot Core -->
+    <main class="relative z-10 flex-1 flex flex-col items-center justify-center gap-gutter-lg py-gutter-md">
+      <div id="bot-stage-anchor" class="relative w-full max-w-2xl h-[440px] flex items-center justify-center pointer-events-none">
+        <!-- Corner HUD Brackets -->
+        <div class="pointer-events-none absolute inset-4 border border-dark-primary/25 rounded-lg"></div>
+        <div class="pointer-events-none absolute top-4 left-4 w-6 h-6 border-t-2 border-l-2 border-dark-primary"></div>
+        <div class="pointer-events-none absolute top-4 right-4 w-6 h-6 border-t-2 border-r-2 border-dark-primary"></div>
+        <div class="pointer-events-none absolute bottom-4 left-4 w-6 h-6 border-b-2 border-l-2 border-dark-primary"></div>
+        <div class="pointer-events-none absolute bottom-4 right-4 w-6 h-6 border-b-2 border-r-2 border-dark-primary"></div>
+      </div>
+
+      <!-- Boot Progress & Live Status -->
+      <div class="w-full max-w-xl flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-md">
+          <span id="boot-stage-label" class="font-mono text-mono-md text-dark-primary">Initializing 3D Neural Matrix...</span>
+          <span id="boot-percent" class="font-mono text-mono-md text-dark-on-surface tabular-nums">78%</span>
+        </div>
+
+        <!-- Galaxy Progress Track -->
+        <div class="w-full h-2 rounded-full bg-dark-surface-container border border-dark-outline-variant/50 overflow-hidden">
+          <div id="boot-progress-bar" class="h-full bg-dark-primary-container rounded-full" style="width: 78%;"></div>
+        </div>
+
+        <!-- 4 Subsystem Checkpoints -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm pt-gutter-xs">
+          <div class="p-gutter-sm rounded bg-dark-surface-container border border-dark-primary/40 flex flex-col gap-gutter-xs">
+            <span class="font-mono text-mono-sm text-dark-primary">01 · IPC</span>
+            <span class="font-label text-label-sm text-dark-on-surface">Bridge Ready</span>
+          </div>
+          <div class="p-gutter-sm rounded bg-dark-surface-container border border-dark-primary/40 flex flex-col gap-gutter-xs">
+            <span class="font-mono text-mono-sm text-dark-primary">02 · LLM</span>
+            <span class="font-label text-label-sm text-dark-on-surface">Llama-3.3-70B</span>
+          </div>
+          <div class="p-gutter-sm rounded bg-dark-surface-container border border-dark-primary/40 flex flex-col gap-gutter-xs">
+            <span class="font-mono text-mono-sm text-dark-primary">03 · VAULT</span>
+            <span class="font-label text-label-sm text-dark-on-surface">1,284 Nodes</span>
+          </div>
+          <div class="p-gutter-sm rounded bg-dark-surface-container border border-dark-outline-variant/50 flex flex-col gap-gutter-xs">
+            <span class="font-mono text-mono-sm text-dark-on-surface-variant">04 · VOICE</span>
+            <span id="stage-voice" class="font-label text-label-sm text-dark-on-surface">Calibrating</span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom HUD Bar -->
+    <footer class="relative z-10 flex flex-wrap items-center justify-between gap-gutter-md border-t border-dark-outline-variant/50 pt-gutter-md">
+      <div class="flex items-center gap-gutter-md">
+        <span class="font-mono text-mono-sm text-dark-on-surface-variant">BOT MODE: <strong id="bot-mode-readout" class="text-dark-primary font-medium">BOOTING</strong></span>
+        <span class="font-mono text-mono-sm text-dark-on-surface-variant">LOCAL INFERENCE · NO CLOUD TELEMETRY</span>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <button id="btn-replay-boot" type="button" class="px-gutter-md py-gutter-sm rounded bg-dark-surface-container border border-dark-outline-variant/60 text-dark-primary font-label text-label-lg hover:bg-dark-surface-container-high cursor-pointer">Replay Boot</button>
+        <a href="../command-center/CommandCenter.html" class="star-selected px-gutter-lg py-gutter-sm rounded bg-dark-primary-container text-dark-on-primary-container border border-dark-primary/60 font-label text-label-lg font-semibold flex items-center gap-gutter-xs">
+          <span>Enter Command Center</span>
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+        </a>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('ultron-3d-canvas');
+      const anchor = document.getElementById('bot-stage-anchor');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      let W = window.innerWidth;
+      let H = window.innerHeight;
+      const resizeCoreCanvas = function () {
+        W = canvas.width = window.innerWidth;
+        H = canvas.height = window.innerHeight;
+      };
+      resizeCoreCanvas();
+      window.addEventListener('resize', resizeCoreCanvas);
+
+      let botState = 'booting';
+      let mouseX = 0;
+      let mouseY = 0;
+      let progress = 78;
+
+      const stageLabel = document.getElementById('boot-stage-label');
+      const pctLabel = document.getElementById('boot-percent');
+      const progressBar = document.getElementById('boot-progress-bar');
+      const modeReadout = document.getElementById('bot-mode-readout');
+      const stageVoice = document.getElementById('stage-voice');
+
+      // Generate 3D Fibonacci sphere neural nodes (dense holographic shell)
+      const N = 460;
+      const points = [];
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+      for (let i = 0; i < N; i++) {
+        const y = 1 - (i / (N - 1)) * 2;
+        const r = Math.sqrt(1 - y * y);
+        const theta = goldenAngle * i;
+        points.push({
+          x: Math.cos(theta) * r,
+          y: y,
+          z: Math.sin(theta) * r,
+          size: i % 9 === 0 ? 2.8 : (i % 3 === 0 ? 1.8 : 1.1),
+          bright: i % 4 === 0
+        });
+      }
+
+      // Generate 3D circuit arc segments
+      const arcs = [];
+      for (let i = 0; i < 72; i++) {
+        arcs.push({
+          tiltX: (Math.random() - 0.5) * Math.PI,
+          tiltY: (Math.random() - 0.5) * Math.PI,
+          radius: 0.52 + Math.random() * 0.54,
+          start: Math.random() * Math.PI * 2,
+          span: 0.35 + Math.random() * 1.15,
+          speed: (Math.random() > 0.5 ? 1 : -1) * (0.4 + Math.random() * 1.1),
+          width: Math.random() > 0.72 ? 2.2 : 1.0
+        });
+      }
+
+      // Generate radial energy spokes from nucleus to shell
+      const spokes = [];
+      for (let i = 0; i < 18; i++) {
+        const phi = Math.acos(1 - 2 * (i + 0.5) / 18);
+        const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+        spokes.push({
+          x: Math.sin(phi) * Math.cos(theta),
+          y: Math.cos(phi),
+          z: Math.sin(phi) * Math.sin(theta),
+          len: 0.75 + (i % 3) * 0.12
+        });
+      }
+
+      window.addEventListener('mousemove', function (e) {
+        mouseX = (e.clientX / Math.max(1, W) - 0.5) * 0.6;
+        mouseY = (e.clientY / Math.max(1, H) - 0.5) * 0.6;
+      });
+
+      function rotate3D(x, y, z, ax, ay) {
+        const cosY = Math.cos(ay), sinY = Math.sin(ay);
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+        const cosX = Math.cos(ax), sinX = Math.sin(ax);
+        const y2 = y * cosX - z1 * sinX;
+        const z2 = y * sinX + z1 * cosX;
+        return { x: x1, y: y2, z: z2 };
+      }
+
+      let targetZoom = 1.0;
+      let currentZoom = 1.0;
+      window.addEventListener('wheel', function (e) {
+        const delta = e.ctrlKey ? -e.deltaY : e.deltaY;
+        if (Math.abs(delta) < 1) return;
+        e.preventDefault();
+        targetZoom = Math.max(1.0, Math.min(3.2, targetZoom + delta * 0.0022));
+      }, { passive: false });
+
+      let t = 0;
+      const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      function render() {
+        ctx.clearRect(0, 0, W, H);
+        ctx.globalCompositeOperation = 'source-over';
+
+        currentZoom += (targetZoom - currentZoom) * 0.12;
+        if (Math.abs(targetZoom - currentZoom) < 0.001) currentZoom = targetZoom;
+        const zoomNorm = (currentZoom - 1.0) / 2.2;
+        const camZ = 3.2 - zoomNorm * 1.85;
+
+        let cx = W / 2;
+        let cy = H / 2;
+        if (anchor) {
+          const rect = anchor.getBoundingClientRect();
+          const acx = rect.left + rect.width / 2;
+          const acy = rect.top + rect.height / 2;
+          cx = acx + (W / 2 - acx) * zoomNorm;
+          cy = acy + (H / 2 - acy) * zoomNorm;
+        }
+
+        let rotSpeed = 0.006;
+        let pulseAmp = 0.04;
+        let coreRadius = 28;
+        if (botState === 'idle') { rotSpeed = 0.003; pulseAmp = 0.02; coreRadius = 24; }
+        else if (botState === 'listening') { rotSpeed = 0.008; pulseAmp = 0.08; coreRadius = 31; }
+        else if (botState === 'thinking') { rotSpeed = 0.018; pulseAmp = 0.06; coreRadius = 27; }
+        else if (botState === 'speaking') { rotSpeed = 0.01; pulseAmp = 0.14; coreRadius = 34; }
+
+        if (!reducedMotion) t += rotSpeed;
+
+        const maxRadius = Math.hypot(W, H) * 0.42;
+        const baseScale = (152 + zoomNorm * (maxRadius - 152)) * (1 + Math.sin(t * 4) * pulseAmp);
+        const ax = 0.35 + mouseY;
+        const ay = t + mouseX;
+
+        const drawShellLayer = function (frontHalf) {
+          ctx.globalCompositeOperation = 'lighter';
+
+          // Radial energy spokes
+          spokes.forEach(function (sp) {
+            const r = rotate3D(sp.x, sp.y, sp.z, ax, ay);
+            if (frontHalf ? r.z <= 0 : r.z > 0) return;
+            const denom = Math.max(0.28, camZ - r.z);
+            const persp = camZ / denom;
+            const sx = cx + r.x * baseScale * sp.len * persp;
+            const sy = cy + r.y * baseScale * sp.len * persp;
+            ctx.strokeStyle = frontHalf ? 'rgba(255, 175, 60, 0.32)' : 'rgba(255, 150, 40, 0.18)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(sx, sy);
+            ctx.stroke();
+          });
+
+          // 3D circuit arcs
+          arcs.forEach(function (arc) {
+            const steps = 14;
+            ctx.beginPath();
+            let started = false;
+            for (let s = 0; s <= steps; s++) {
+              const ang = arc.start + t * arc.speed + (s / steps) * arc.span;
+              const px = Math.cos(ang) * arc.radius;
+              const py = Math.sin(ang) * arc.radius;
+              const r1 = rotate3D(px, py, 0, arc.tiltX, arc.tiltY);
+              const r2 = rotate3D(r1.x, r1.y, r1.z, ax, ay);
+              const inHalf = frontHalf ? r2.z > 0 : r2.z <= 0;
+              const denom = camZ - r2.z;
+              if (!inHalf || denom <= 0.22) { started = false; continue; }
+              const persp = camZ / denom;
+              const sx = cx + r2.x * baseScale * persp;
+              const sy = cy + r2.y * baseScale * persp;
+              if (!started) { ctx.moveTo(sx, sy); started = true; }
+              else ctx.lineTo(sx, sy);
+            }
+            ctx.strokeStyle = frontHalf ? 'rgba(255, 168, 52, 0.62)' : 'rgba(255, 145, 40, 0.28)';
+            ctx.lineWidth = arc.width;
+            ctx.stroke();
+          });
+
+          // 3D neural sphere nodes + local filaments
+          const projected = [];
+          for (let i = 0; i < points.length; i++) {
+            const p = points[i];
+            const r = rotate3D(p.x, p.y, p.z, ax, ay);
+            if (frontHalf ? r.z <= 0 : r.z > 0) {
+              projected.push(null);
+              continue;
+            }
+            const denom = camZ - r.z;
+            if (denom <= 0.22) {
+              projected.push(null);
+              continue;
+            }
+            const persp = camZ / denom;
+            const sx = cx + r.x * baseScale * persp;
+            const sy = cy + r.y * baseScale * persp;
+            const alpha = Math.max(0.16, Math.min(0.98, (r.z + 1.1) * 0.52));
+            projected.push({ sx: sx, sy: sy, z: r.z, alpha: alpha });
+
+            ctx.fillStyle = p.bright
+              ? 'rgba(255, 232, 150, ' + alpha + ')'
+              : 'rgba(255, 141, 74, ' + (alpha * 0.88) + ')';
+            ctx.beginPath();
+            ctx.arc(sx, sy, Math.min(7, p.size * persp), 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Connect neighboring bright nodes with fine synaptic filaments
+          ctx.lineWidth = 0.7;
+          for (let i = 0; i < projected.length; i += 4) {
+            const a = projected[i];
+            const b = projected[(i + 7) % projected.length];
+            if (!a || !b) continue;
+            const dist = Math.hypot(a.sx - b.sx, a.sy - b.sy);
+            if (dist < 64 * (1 + zoomNorm * 0.8)) {
+              ctx.strokeStyle = 'rgba(255, 180, 70, ' + (a.alpha * (frontHalf ? 0.42 : 0.2)) + ')';
+              ctx.beginPath();
+              ctx.moveTo(a.sx, a.sy);
+              ctx.lineTo(b.sx, b.sy);
+              ctx.stroke();
+            }
+          }
+        };
+
+        // Ambient golden-orange core glow
+        ctx.globalCompositeOperation = 'lighter';
+        const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, baseScale * 1.4);
+        grad.addColorStop(0, 'rgba(255, 240, 180, ' + (0.58 + zoomNorm * 0.18).toFixed(2) + ')');
+        grad.addColorStop(0.22, 'rgba(255, 175, 60, 0.34)');
+        grad.addColorStop(0.55, 'rgba(255, 107, 0, 0.14)');
+        grad.addColorStop(1, 'rgba(10, 14, 23, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, baseScale * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 1. Draw back half of the bot sphere behind the core
+        drawShellLayer(false);
+
+        // 2. Molten Lava Core + 3 Electron-like Orbiting Particles inside the sphere
+        const pulseCore = (coreRadius * (1 + zoomNorm * 2.2)) + Math.sin(t * 7) * (botState === 'speaking' ? 5 : 2.5);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.beginPath();
+        ctx.arc(cx, cy, pulseCore, 0, Math.PI * 2);
+        ctx.clip();
+
+        const lavaGrad = ctx.createRadialGradient(
+          cx - pulseCore * 0.22 + Math.sin(t * 2.3) * 3,
+          cy - pulseCore * 0.18 + Math.cos(t * 1.9) * 3,
+          pulseCore * 0.08,
+          cx,
+          cy,
+          pulseCore
+        );
+        lavaGrad.addColorStop(0, '#FFF5C0');
+        lavaGrad.addColorStop(0.32, '#FF9E2C');
+        lavaGrad.addColorStop(0.72, '#D93B00');
+        lavaGrad.addColorStop(1, 'rgba(90, 14, 0, 0.72)');
+        ctx.fillStyle = lavaGrad;
+        ctx.fillRect(cx - pulseCore, cy - pulseCore, pulseCore * 2, pulseCore * 2);
+
+        // Churning magma convection cells & dark volcanic crust veins
+        for (let c = 0; c < 7; c++) {
+          const ang = t * (c % 2 === 0 ? 0.9 : -0.7) + c * 0.9;
+          const dist = pulseCore * (0.32 + 0.28 * Math.sin(t * 1.6 + c));
+          const bx = cx + Math.cos(ang) * dist;
+          const by = cy + Math.sin(ang) * dist;
+          const br = pulseCore * (0.28 + 0.12 * Math.cos(t * 2.1 + c * 1.7));
+          const cellGrad = ctx.createRadialGradient(bx, by, 1, bx, by, br);
+          if (c % 2 === 0) {
+            cellGrad.addColorStop(0, 'rgba(255, 225, 115, 0.72)');
+            cellGrad.addColorStop(0.55, 'rgba(255, 105, 10, 0.35)');
+            cellGrad.addColorStop(1, 'rgba(255, 80, 0, 0)');
+          } else {
+            cellGrad.addColorStop(0, 'rgba(42, 6, 0, 0.62)');
+            cellGrad.addColorStop(0.6, 'rgba(95, 16, 0, 0.32)');
+            cellGrad.addColorStop(1, 'rgba(95, 16, 0, 0)');
+          }
+          ctx.fillStyle = cellGrad;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Soft molten rim glow
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(255, 168, 52, 0.65)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, pulseCore, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Three electron-like particles revolving around the molten lava nucleus
+        const electrons = [
+          { tiltX: 0.55, tiltY: 0.35, orbitMult: 1.55, speed: 2.6, phase: 0.4 },
+          { tiltX: -0.55, tiltY: 1.25, orbitMult: 1.62, speed: -2.2, phase: 2.5 },
+          { tiltX: 1.25, tiltY: -0.65, orbitMult: 1.48, speed: 3.0, phase: 4.6 }
+        ];
+        electrons.forEach(function (el) {
+          const orbitR = pulseCore * el.orbitMult;
+
+          // Subtle atomic orbital ring path
+          ctx.beginPath();
+          for (let s = 0; s <= 48; s++) {
+            const a = (s / 48) * Math.PI * 2;
+            const r1 = rotate3D(Math.cos(a), Math.sin(a), 0, el.tiltX, el.tiltY);
+            const r2 = rotate3D(r1.x, r1.y, r1.z, ax * 0.25, ay * 0.25);
+            const ox = cx + r2.x * orbitR;
+            const oy = cy + r2.y * orbitR;
+            if (s === 0) ctx.moveTo(ox, oy);
+            else ctx.lineTo(ox, oy);
+          }
+          ctx.strokeStyle = 'rgba(255, 190, 95, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          // Revolving electron particle + trailing wake
+          for (let k = 6; k >= 0; k--) {
+            const ang = el.phase + t * el.speed - k * 0.13 * Math.sign(el.speed);
+            const r1 = rotate3D(Math.cos(ang), Math.sin(ang), 0, el.tiltX, el.tiltY);
+            const r2 = rotate3D(r1.x, r1.y, r1.z, ax * 0.25, ay * 0.25);
+            const sx = cx + r2.x * orbitR;
+            const sy = cy + r2.y * orbitR;
+            const depthAlpha = r2.z >= -0.2 ? 1.0 : 0.4;
+            if (k === 0) {
+              const pGlow = ctx.createRadialGradient(sx, sy, 0.5, sx, sy, 9 + zoomNorm * 5);
+              pGlow.addColorStop(0, 'rgba(255, 255, 240, ' + depthAlpha + ')');
+              pGlow.addColorStop(0.4, 'rgba(255, 215, 110, ' + (0.78 * depthAlpha) + ')');
+              pGlow.addColorStop(1, 'rgba(255, 140, 30, 0)');
+              ctx.fillStyle = pGlow;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 9 + zoomNorm * 5, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.fillStyle = '#FFFFFF';
+              ctx.beginPath();
+              ctx.arc(sx, sy, 2.6 + zoomNorm * 1.2, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              const tailAlpha = ((7 - k) / 7) * 0.5 * depthAlpha;
+              ctx.fillStyle = 'rgba(255, 210, 100, ' + tailAlpha.toFixed(2) + ')';
+              ctx.beginPath();
+              ctx.arc(sx, sy, (2.0 - k * 0.2) * (1 + zoomNorm * 0.4), 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        });
+
+        // 3. Draw front half of the bot sphere in front of the core so the core sits inside
+        drawShellLayer(true);
+
+        if (!reducedMotion) requestAnimationFrame(render);
+      }
+
+      render();
+
+      // Bot state buttons
+      const stateMsgs = {
+        booting: 'Initializing 3D Neural Matrix...',
+        idle: 'ULTRON Core Standby · Ready for command',
+        listening: 'Listening · Acoustic array active',
+        thinking: 'Synthesizing local context & tool graph...',
+        speaking: 'Vocalizing response · Local TTS'
+      };
+      document.querySelectorAll('.bot-state-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          botState = btn.getAttribute('data-bot-state') || 'idle';
+          document.querySelectorAll('.bot-state-btn').forEach(function (b) {
+            b.classList.remove('star-selected', 'bg-dark-primary-container', 'text-dark-on-primary-container', 'border', 'border-dark-primary/60', 'font-medium');
+            b.classList.add('text-dark-on-surface-variant');
+          });
+          btn.classList.add('star-selected', 'bg-dark-primary-container', 'text-dark-on-primary-container', 'border', 'border-dark-primary/60', 'font-medium');
+          btn.classList.remove('text-dark-on-surface-variant');
+          if (modeReadout) modeReadout.textContent = botState.toUpperCase();
+          if (stageLabel) stageLabel.textContent = stateMsgs[botState] || 'ULTRON Core Active';
+        });
+      });
+
+      // Replay boot animation
+      document.getElementById('btn-replay-boot')?.addEventListener('click', function () {
+        progress = 12;
+        if (stageVoice) stageVoice.textContent = 'Calibrating';
+        const timer = setInterval(function () {
+          progress = Math.min(100, progress + 11);
+          if (pctLabel) pctLabel.textContent = progress + '%';
+          if (progressBar) progressBar.style.width = progress + '%';
+          if (progress >= 100) {
+            clearInterval(timer);
+            if (stageLabel) stageLabel.textContent = 'ULTRON Core Online · All systems nominal';
+            if (stageVoice) stageVoice.textContent = 'Ready';
+          }
+        }, 120);
+      });
+      const sf = document.getElementById('starfield');
+      if (sf) {
+        const sctx = sf.getContext('2d');
+        const drawStars = function () {
+          sf.width = window.innerWidth;
+          sf.height = window.innerHeight;
+          sctx.clearRect(0, 0, sf.width, sf.height);
+          for (let i = 0; i < 180; i++) {
+            const x = ((i * 7919 + 104729) % 10000) / 10000 * sf.width;
+            const y = ((i * 6271 + 324528) % 10000) / 10000 * sf.height;
+            const r = (i % 7 === 0) ? 1.6 : ((i % 3 === 0) ? 1.1 : 0.75);
+            const alpha = 0.25 + ((i * 37) % 70) / 100;
+            sctx.fillStyle = 'rgba(240, 240, 252, ' + alpha.toFixed(2) + ')';
+            sctx.beginPath();
+            sctx.arc(x, y, r, 0, Math.PI * 2);
+            sctx.fill();
+          }
+        };
+        drawStars();
+        window.addEventListener('resize', drawStars);
+      }
+    })();
+  </script>
+
+
+</body></html>
