@@ -1,145 +1,53 @@
-# ULTRON
+# PRAMĀTMAN
 
-A local, voice-first engineering and security assistant in the spirit of J.A.R.V.I.S. It hears
-a double clap or a wake word, takes spoken or typed requests, runs a multi-agent build and
-security-audit pipeline (LangGraph), inspects your screen, keeps reminders and memories, and
-watches the workstation in the background.
+**PRAMĀTMAN** is the unified personal AI assistant evolving from the existing ULTRON codebase. It brings together four cooperating pillars:
 
-## Features
+- **BRAMHA** — Broad Reasoning, Analysis, Multidomain Heuristics & Action.
+- **VISHNU** — Verification, Independent Supervision, Harmonization, Navigation & Upgrading.
+- **RUDRA** — Risk Understanding, Detection, Remediation & Assurance.
+- **SHAKTI** — Supply, Harmonization, Allocation, Knowledge, Technology & Infrastructure.
 
-- **Triggers:** double clap, optional "Ultron, …" wake word, push-to-talk, and conversation mode (no clap needed for follow-ups).
-- **Speech:** Whisper transcription; text-to-speech via cloud or local voice, with barge-in.
-- **Assistant brain:** offline intent router for instant commands, plus a tool-using LLM (Ollama first, cloud fallback).
-- **Missions:** multi-agent pipeline (Scout, Architect, Full-Stack Developer, Security Engineer, Test Runner, Client Delivery) with security remediation loops.
-- **Screen vision:** capture and analyse the screen in debug, UI, security or read modes.
-- **Memory:** SQLite with embeddings (Ollama `nomic-embed-text`), lexical fallback, de-duplication, JSON backup and restore.
-- **Reminders and timers:** persistent across restarts; missed reminders are announced at startup.
-- **Sentinel:** warns about sustained CPU, memory, disk and battery problems, and about new listening ports.
-- **Desktop:** system tray, Mission Control window, and a HUD with a status orb and chat log.
+This repository is being migrated incrementally. Existing modules and internal identifiers may retain legacy `ultron` names temporarily to preserve compatibility; these are implementation details scheduled for a tested migration, not the product identity.
 
-## Requirements
+## Governing requirements
 
-- Python 3.10 or newer
-- [Ollama](https://ollama.com) for local models (recommended)
-- Linux: `libportaudio2` for audio. macOS and Windows need no extra system packages for the core install.
-- Optional: a cloud API key (OpenAI-compatible) for chat, vision or speech
+- **₹0 authorized spend:** no paid APIs, models, hosting tiers, storage, upgrades, overages or paid fallbacks.
+- **Cloud LLM inference only:** no Ollama or other local LLM inference. Local deterministic utilities such as OCR, parsing, encryption, malware scanning, media conversion and calculations remain permitted.
+- **Privacy first:** minimize external data sharing; classify data; redact secrets; isolate users and projects; do not log prompts or responses by default.
+- **Honest availability:** free-tier quotas and provider limits still apply. Never bypass provider limits or terms. Queue, use another verified eligible resource, or report that service is unavailable.
+- **Permission boundaries:** agent consensus never grants permission. Sensitive and destructive actions require the configured approval workflow.
+- **No false guarantees:** zero leakage and unlimited third-party inference cannot honestly be guaranteed. The engineering objective is to prevent unauthorized disclosure, minimize exposure, detect incidents and communicate residual risks.
 
-## Quick start
+See [the PRAMĀTMAN free-resource and privacy architecture](docs/PRAMATMAN_FREE_RESOURCE_PRIVACY_ARCHITECTURE.md) for provider eligibility, data classification, cost enforcement, migration requirements and acceptance gates.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-pip install -r requirements-voice.txt   # optional: microphone and Whisper
-pip install -e ".[live]"                 # optional: low-latency Gemini Live voice
-cp .env.example .env                    # then edit it
-ollama pull nomic-embed-text          # optional: semantic memory search
-ollama pull qwen2.5vl:7b                # optional: screen vision
-python main.py --diagnostics            # systems check
-python main.py
-```
+## Four-pillar operating model
 
-On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`. If script
-execution is restricted, run `.venv\Scripts\python.exe main.py` directly.
-
-### Free Gemini chat model
-
-The default `.env.example` uses Google's `gemini-3.1-flash-lite` as the primary chat model and
-Groq's `openai/gpt-oss-20b` as an optional fallback. Both use the existing OpenAI-compatible client.
-Create separate keys in [Google AI Studio](https://aistudio.google.com/apikey) and
-[Groq Console](https://console.groq.com/keys), then put them in `CLOUD_API_KEY` and `GROQ_API_KEY`
-in `.env`. ULTRON uses one configured provider per chat by default. If only a Groq key is configured,
-Groq is used. To send a request to Groq after Gemini fails, set
-`ULTRON_ALLOW_PROVIDER_FAILOVER=true`; that sends the same chat context to a second company. ULTRON
-will not fall back to Ollama when `ASSISTANT_PROVIDER=cloud`.
-
-For strictly free use, keep the Google project on its Free tier with billing disabled and keep Groq
-on its Free plan; do not enable billing or upgrade. Free quotas vary and requests stop when a
-provider's limits are reached. Gemini's free tier may use submitted content to improve Google's
-products. Chat messages and saved context go to whichever online provider handles the request.
-Screen vision remains set to local Ollama.
-
-### Gemini Live voice
-
-Install the optional `live` extra, add a fresh Google AI Studio key to `GEMINI_API_KEY` in `.env`,
-then start ULTRON and press **Gemini Live (mic → Google)** in the HUD. ULTRON asks before each
-session. While Live is active, microphone audio is streamed to Google and Gemini speaks back in
-real time; talking over Gemini interrupts the current response. Press the same button again to
-stop. Keep the project on the Free tier with billing disabled; the model's free quota can change
-or run out. Google's free-tier terms say submitted content may be used to improve its products.
-This mode does not send saved memories or screenshots, and it does not invoke ULTRON's desktop
-tools. Use the normal Listen button for local Whisper transcription and the regular assistant.
-
-[freeLLM.net](https://freellm.net/) is a changing directory of separate providers and models, not a
-single API endpoint. ULTRON does not broadcast one prompt to all listed providers. To try another
-OpenAI-compatible provider, configure its own key, base URL, and model in the `CLOUD_*` settings;
-use one provider at a time and review its free quota and data policy first.
-
-Or install as a command: `pip install -e ".[voice]"` then run `ultron`.
-
-### Options
-
-| Flag | Effect |
+| Pillar | Responsibility |
 |---|---|
-| `--diagnostics` | Check dependencies, microphone, Ollama models and configuration, then exit |
-| `--no-voice` | Disable microphone and speech |
-| `--no-sentinel` | Disable background monitoring |
-| `--no-greeting` | Skip the startup greeting |
+| BRAMHA | Understand, reason, research, plan, create and perform authorized actions |
+| VISHNU | Independently reason, verify evidence, supervise, preserve continuity and improve |
+| RUDRA | Detect risks and faults, enforce security, coordinate remediation and verify recovery |
+| SHAKTI | Govern provider/model resources, free quotas, scheduling, storage, tools and infrastructure |
 
-## Configuration
+A separate policy enforcement point remains the sole authority for tool permissions. SHAKTI cannot authorize spending or bypass security controls; RUDRA cannot grant itself permissions.
 
-All settings are environment variables, documented in `.env.example`. Real environment variables
-override `.env`. Key settings:
+## Current repository status
 
-- `ULTRON_HONORIFIC`, `ULTRON_USER_NAME`: how ULTRON addresses you
-- `ASSISTANT_PROVIDER`, `OLLAMA_CHAT_MODEL`, `CLOUD_API_KEY`: model selection
-- `VISION_PROVIDER=ollama`: keep screenshots on this machine
-- `CLAP_THRESHOLD`: tune with `python -m triggers.clap_listener --calibrate`
-- `ULTRON_DATA_DIR`: where databases are stored (default `./data`)
-- `ULTRON_LOG_LEVEL`: `DEBUG`, `INFO`, `WARNING`
+This is an incremental migration, not a claim that all four pillars or privacy controls are already implemented. The existing application contains voice, desktop UI, memory, reminders, screen-vision and LangGraph workflow components. Each will be audited and migrated behind tests rather than removed blindly.
 
-**Upgrading from v1:** the default database locations moved from `memory/` to `data/`. To keep
-using your existing files, set `ULTRON_MEMORY_DB=memory/ultron_memory.sqlite3`.
+- Architecture baseline: `docs/PRAMATMAN_FREE_RESOURCE_PRIVACY_ARCHITECTURE.md`
+- Development branch: `feat/pramatman-free-resource-privacy-foundation`
+- Production deployment: not performed by this migration.
+- Production branch: unchanged by this branch's branding work.
 
 ## Development
 
-```bash
-pip install -r requirements.txt -r requirements-dev.txt
-ruff check .
-python -m unittest discover -s tests -t . -v
-```
+The project currently retains legacy Python module and command identifiers pending compatibility-tested migration. Install and test instructions will be updated as the packaging and inference migration is implemented. Do not follow legacy ULTRON/Ollama setup instructions from older commits.
 
-CI runs both on Python 3.10 and 3.12 (`.github/workflows/ci.yml`). The tests need no microphone,
-display, Ollama or network.
+## Naming and compatibility
 
-## Layout
-
-```
-main.py               entry point, wiring, CLI
-core/                 assistant brain, intent router, LLM client, scheduler, sentinel, persona, config, logging
-tools/                tool registry, screen vision, mission-facing helpers
-voice/                text-to-speech engine
-triggers/             clap/voice listener, Tk UI (tray_ui.py), HUD
-memory/               SQLite memory store with embeddings
-tests/                unit and wiring tests
-docs/                 upgrade notes and history
-```
-
-## Troubleshooting
-
-- **Clap never triggers:** run `--calibrate`, then lower `CLAP_THRESHOLD` or `CLAP_MIN_CREST`.
-- **Cuts you off mid-sentence:** raise `VOICE_SILENCE_SEC`.
-- **"Microphone unavailable":** install `libportaudio2` (Linux) and check `--diagnostics`.
-- **Assistant answers only built-in commands:** Ollama is not reachable or the chat model is not pulled.
-- **Memory search is keyword-only:** `nomic-embed-text` is not pulled.
+The product name is **PRAMĀTMAN** (ASCII fallback: `PRAMATMAN`). Repository and application branding are being migrated. Existing imports, database paths, environment variables, desktop updater identifiers and installer metadata must be migrated with compatibility handling so existing user data and installations are not silently broken.
 
 ## Security
 
-See [SECURITY.md](SECURITY.md) for the threat model and how to report issues.
-
-## Status
-
-Production candidate. Covered by automated tests (non-hardware logic). Not yet verified on real
-microphones, speakers, displays or live model servers. Run the diagnostics and a short manual
-session before relying on it.
-
+Report vulnerabilities privately to the repository owner. Never commit API keys, access tokens, private user data, production credentials or unredacted diagnostic bundles.
